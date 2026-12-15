@@ -21,7 +21,7 @@ The public site only includes repositories that GitHub identifies as public. Loc
 
 ## Coverage
 
-Each refresh checks repository archive status before scanning workflows. Archived repositories drop out of the watchlist, repository inventory and totals. An eligible repository rejoins the scan after it is unarchived.
+Both local and hosted refreshes scan only public, unarchived repositories. Each refresh rechecks visibility and archive status before collecting workflows.
 
 **Needs attention** shows workflows whose latest decisive run failed and scheduled workflows GitHub marks `disabled_inactivity`. Filter the Outcome column by **Disabled for inactivity** to find stopped schedules, even if their last run passed or they have no runs. The flag clears on the next refresh after GitHub reports the workflow active. Run history and pass rate use actual runs. Timeouts, startup failures, stale runs and action-required results count as failures. Later successes clear them. **Failed runs** includes recovered workflows over the last 30 UTC calendar days. Run dates use the start time, and GitHub supplies the current attempt for each run.
 
@@ -45,7 +45,7 @@ python3 scripts/refresh.py
 python3 scripts/serve.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:4187/). The local collector can include private repositories accessible to the signed-in account. A partial local refresh retains the last available results for affected repositories and flags their coverage. Set `NIGHTWATCH_PUBLIC_ONLY=true` for public-only collection. Environment variables `NIGHTWATCH_TEAM` and `NIGHTWATCH_INCLUDE_WORKFLOWS` override the local settings.
+Open [the local dashboard](http://127.0.0.1:4187/). A partial local refresh retains the last available results for affected repositories and flags their coverage. Environment variables `NIGHTWATCH_TEAM` and `NIGHTWATCH_INCLUDE_WORKFLOWS` override the local settings.
 
 On macOS, `python3 scripts/install_macos.py` installs user LaunchAgents for the local web server and a nightly refresh at 02:17 local time while logged in. The installer prints the service labels. To uninstall, run `launchctl bootout "gui/$(id -u)/LABEL"` for each label and remove its plist from `~/Library/LaunchAgents/`.
 

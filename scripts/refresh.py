@@ -85,7 +85,7 @@ def scan(repo, cutoff, include_workflows):
         w for batch in pages(f'repos/{full_name}/actions/workflows', 'workflows') for w in batch
         if w['state'] in {'active', 'disabled_inactivity'} and w['path'].startswith('.github/workflows/')
     ]
-    result = {'name': full_name, 'archived': repo['archived'], 'private': repo['private'], 'workflows': [], 'excluded': 0, 'checked': utcnow().isoformat()}
+    result = {'name': full_name, 'archived': repo['archived'], 'private': repo['private'], 'visibility': repo['visibility'], 'workflows': [], 'excluded': 0, 'checked': utcnow().isoformat()}
     if not workflows:
         return result
     owner, name = full_name.split('/')
@@ -154,11 +154,11 @@ def settings():
     }
 
 
-def discover(team, public_only, inventory):
+def discover(team, inventory):
     org, slug = team.split('/')
     if inventory:
         configured = json.loads(inventory)
-        if not public_only or configured['team'] != team:
+        if configured['team'] != team:
             raise ValueError('The configured public repository inventory does not match the requested team.')
         repos = []
         for name in sorted(set(configured['repositories'])):
@@ -174,23 +174,21 @@ def discover(team, public_only, inventory):
                 repos.append(repo)
     else:
         repos = [r for batch in pages(f'orgs/{org}/teams/{slug}/repos') for r in batch]
-    if public_only:
-        repos = [r for r in repos if r.get('visibility') == 'public' and r.get('private') is False]
-    return [r for r in repos if r['archived'] is False]
+    return [r for r in repos if r.get('visibility') == 'public'
+            and r.get('private') is False and r.get('archived') is False]
 
 
 def refresh():
     started = utcnow()
     cutoff = (started.date() - dt.timedelta(days=29)).isoformat()
     config = settings()
-    public_only = os.environ.get('NIGHTWATCH_PUBLIC_ONLY') == 'true'
     inventory = os.environ.get('NIGHTWATCH_INVENTORY', '')
-    repos = discover(config['team'], public_only, inventory)
+    repos = discover(config['team'], inventory)
     previous = {}
     snapshot = DATA / 'snapshot.js'
-    if snapshot.exists() and not public_only:
+    if snapshot.exists():
         old = json.loads(snapshot.read_text()[len(SNAPSHOT_PREFIX):].strip().rstrip(';'))
-        previous = {r['name']: r for r in old['repos']}
+        previous = {r['name']: r for r in old['repos'] if r.get('visibility') == 'public'}
     output = []
     errors = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
@@ -204,7 +202,7 @@ def refresh():
                 print(f'{name}: {exc}', file=sys.stderr, flush=True)
                 errors.append(name)
                 result = previous.get(name, {'name': name, 'checked': None, 'workflows': [], 'excluded': 0})
-                result.update(archived=repo['archived'], private=repo['private'], stale=True)
+                result.update(archived=repo['archived'], private=repo['private'], visibility=repo['visibility'], stale=True)
             output.append(result)
     stamp = utcnow().isoformat()
     write_script('snapshot.js', SNAPSHOT_PREFIX, {'updated': stamp, 'from': cutoff, 'team': config['team'],

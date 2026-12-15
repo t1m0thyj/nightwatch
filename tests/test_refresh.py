@@ -23,17 +23,18 @@ class WorkflowScope(unittest.TestCase):
         rows = [{'private': False, 'visibility': 'public', 'archived': False}, {'private': True, 'visibility': 'private'},
                 {'private': False, 'visibility': 'internal'}, {'private': False}]
         with patch('scripts.refresh.pages', return_value=[rows]):
-            self.assertEqual(discover('example/team', True, ''), rows[:1])
+            self.assertEqual(discover('example/team', ''), rows[:1])
 
-    def test_discovery_skips_archived_repositories_in_both_inventory_modes(self):
+    def test_discovery_skips_private_and_archived_repositories_in_both_inventory_modes(self):
         active = dict(full_name='example/active', archived=False, private=False, visibility='public')
         archived = dict(active, full_name='example/archived', archived=True)
-        rows = [active, archived]
+        private = dict(active, full_name='example/private', private=True, visibility='private')
+        rows = [active, archived, private]
         with patch('scripts.refresh.pages', return_value=[rows]):
-            self.assertEqual(discover('example/team', False, ''), [active])
+            self.assertEqual(discover('example/team', ''), [active])
         inventory = json.dumps({'team': 'example/team', 'repositories': [r['full_name'] for r in rows]})
         with patch('scripts.refresh.api', side_effect=rows):
-            self.assertEqual(discover('example/team', True, inventory), [active])
+            self.assertEqual(discover('example/team', inventory), [active])
 
     def test_scan_distinguishes_inactivity_from_manual_disablement_and_run_results(self):
         cases = [
@@ -48,7 +49,7 @@ class WorkflowScope(unittest.TestCase):
             workflows.append(dict(id=i, name=name, state=state, path=f'.github/workflows/{name}.yml',
                                   html_url=f'https://github.com/example/repo/actions/workflows/{name}.yml'))
             entries.append({'name': name + '.yml', 'object': {'text': 'on: ' + triggers}})
-        repo = dict(full_name='example/repo', private=False, archived=False, default_branch='main')
+        repo = dict(full_name='example/repo', private=False, archived=False, visibility='public', default_branch='main')
         metadata = {'data': {'repository': {'object': {'entries': entries}, 'pullRequests': {'nodes': []}}}}
         with patch('scripts.refresh.pages', return_value=[workflows]), patch('scripts.refresh.api', return_value=metadata), \
                 patch('scripts.refresh.recent_runs', return_value=([], None, None)):

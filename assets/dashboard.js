@@ -24,7 +24,7 @@ const icons = {
 };
 function icon(name) {
   return (
-    '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+    '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
     icons[name] +
     "</svg>"
   );
@@ -153,7 +153,7 @@ const pageName = () =>
   location.hash === "#repositories" ? "repositories" : "overview";
 function prepare() {
   snapshot = window.WORKFLOW_SNAPSHOT;
-  repos = snapshot?.repos || [];
+  repos = (snapshot?.repos || []).filter((repo) => repo.private === false && !repo.archived);
   flows = repos.flatMap((repo) =>
     repo.workflows.map((w) => ({
       ...w,
@@ -194,7 +194,7 @@ function renderSummary() {
       "green",
       "Tracked workflows",
       format(flows.length),
-      "Nightly & background automation",
+      "Nightly and background",
     ],
     [
       "repo",
@@ -208,7 +208,7 @@ function renderSummary() {
       "violet",
       "Pass rate",
       rate,
-      "Completed passes & failures · 30 days",
+      "Passed of completed runs, 30 days",
     ],
   ];
   $("metrics").innerHTML = cards
@@ -220,7 +220,9 @@ function renderSummary() {
         icon(i) +
         "</span>" +
         l +
-        '</div><div class="metric-value">' +
+        '</div><div class="metric-value' +
+        (i === "alert" && attention.length ? " alert" : "") +
+        '">' +
         (snapshot ? v : "—") +
         '</div><div class="metric-note">' +
         n +
@@ -693,7 +695,7 @@ function renderList() {
     tab === "history"
       ? "Failed runs in the last 30 days, including workflows that recovered."
       : tab === "attention"
-        ? "Failed workflows and schedules disabled for inactivity."
+        ? "Failed workflows and schedules disabled for inactivity"
         : "Current status of each monitored workflow.";
   $("watch-caption").innerHTML =
     copy +
@@ -775,21 +777,12 @@ function inventory() {
       tableHeader(view) +
       list
         .map((r) => {
-          const badges = [
-            r.private ? "Private" : "",
-            r.archived ? "Archived" : "",
-          ]
-            .filter(Boolean)
-            .map((x) => "<span>" + x + "</span>")
-            .join("");
           return (
             '<tr><td><button class="table-name" data-repo="' +
             esc(r.name) +
             '">' +
             esc(r.name) +
-            '</button><span class="repo-badges">' +
-            badges +
-            "</span></td><td>" +
+            "</button></td><td>" +
             (r.checked ? format(r.workflows.length) : "—") +
             "</td><td>" +
             (r.checked ? format(inventoryColumns.failing.read(r)) : "—") +
@@ -822,8 +815,8 @@ function renderPage() {
   }
   $("heading").textContent = overview ? "Workflow overview" : "Repositories";
   $("subtitle").textContent = overview
-    ? "Nightly and background GitHub Actions across team repositories."
-    : "Workflow coverage across monitored repositories.";
+    ? "Nightly and background GitHub Actions across team repositories"
+    : "Workflow coverage across monitored repositories";
   const team = snapshot?.team;
   $("team-name").textContent = team || "GitHub Actions";
   $("team-link").hidden = !team;

@@ -37,7 +37,6 @@ jobs:
           NIGHTWATCH_TEAM: ${{ inputs.team || vars.NIGHTWATCH_TEAM }}
           NIGHTWATCH_INCLUDE_WORKFLOWS: ${{ format('{0} {1}', vars.NIGHTWATCH_INCLUDE_WORKFLOWS, inputs.include_workflows) }}
           NIGHTWATCH_INVENTORY: ${{ vars.NIGHTWATCH_INVENTORY }}
-          NIGHTWATCH_PUBLIC_ONLY: 'true'
           NIGHTWATCH_SCHEDULE: '07:17 UTC'
         run: |
           if [[ "$HAS_TEAM_TOKEN" == true ]]; then unset NIGHTWATCH_INVENTORY; fi
