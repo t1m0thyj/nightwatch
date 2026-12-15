@@ -88,6 +88,21 @@
           </div>
           <div class="tabs" aria-label="Workflow filter" id="tabs"></div>
           <div id="results"></div>
+          <div id="watchlist-pagination" class="pagination" hidden>
+            <label>Rows per page
+              <select id="page-size">
+                <option>10</option>
+                <option selected>25</option>
+                <option>50</option>
+                <option>100</option>
+              </select>
+            </label>
+            <span id="page-range" aria-live="polite"></span>
+            <div>
+              <button id="prev">Previous</button>
+              <button id="next">Next</button>
+            </div>
+          </div>
         </section>
       </section>
       <section id="repositories" class="panel" hidden>

@@ -143,7 +143,25 @@ let snapshot,
 let tab = "attention",
   page = 1,
   repoFilter = "";
-const perPage = 25;
+const pageSize = $("page-size");
+const pageSizeKey = "nightwatch.rowsPerPage";
+try {
+  const saved = localStorage.getItem(pageSizeKey);
+  if (Array.from(pageSize.options).some(option => option.value === saved)) {
+    pageSize.value = saved;
+  }
+} catch {
+  // In browsers with storage disabled, use the current tab's selection.
+}
+pageSize.addEventListener("change", () => {
+  page = 1;
+  try {
+    localStorage.setItem(pageSizeKey, pageSize.value);
+  } catch {
+    // The selection still applies for this session.
+  }
+  renderList();
+});
 const tabs = [
   ["attention", "Needs attention"],
   ["all", "All workflows"],
@@ -704,11 +722,13 @@ function renderList() {
         esc(repoFilter) +
         " ×</button>"
       : "");
+  const perPage = Number(pageSize.value);
   const rows = sortRows(view, sets[tab]),
     max = Math.max(1, Math.ceil(rows.length / perPage));
   page = Math.min(max, page);
   const start = (page - 1) * perPage;
   const header = filterChips(view) + tableHeader(view, true);
+  $("watchlist-pagination").hidden = rows.length === 0;
   if (!rows.length) {
     const filters = Boolean(
       query || repoFilter || Object.keys(view.filters).length,
@@ -740,18 +760,11 @@ function renderList() {
         .slice(start, start + perPage)
         .map(presentRow)
         .join("") +
-      '</tbody></table></div><div class="pagination"><span>' +
-      format(start + 1) +
-      "–" +
-      format(Math.min(start + perPage, rows.length)) +
-      " of " +
-      format(rows.length) +
-      '</span><div><button id="prev" ' +
-      (page === 1 ? "disabled" : "") +
-      '>Previous</button><button id="next" ' +
-      (page === max ? "disabled" : "") +
-      ">Next</button></div></div>",
+      "</tbody></table></div>",
   );
+  $("page-range").textContent = `${format(start + 1)}–${format(Math.min(start + perPage, rows.length))} of ${format(rows.length)}`;
+  $("prev").disabled = page === 1;
+  $("next").disabled = page === max;
 }
 function inventory() {
   const query = $("repo-query").value.trim().toLowerCase();
