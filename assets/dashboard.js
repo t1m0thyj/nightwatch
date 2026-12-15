@@ -170,16 +170,6 @@ function prepare() {
     .sort((a, b) => b.run.at.localeCompare(a.run.at));
   failures = runs.filter((x) => failed.has(x.run.result));
   attention = flows.filter(needsAttention);
-  const previous = $("trigger").value;
-  $("trigger").innerHTML =
-    '<option value="">All triggers</option>' +
-    Array.from(new Set(flows.flatMap((f) => f.events)))
-      .sort()
-      .map(
-        (e) => '<option value="' + esc(e) + '">' + esc(label(e)) + "</option>",
-      )
-      .join("");
-  $("trigger").value = previous;
 }
 function renderSummary() {
   const disabled = attention.filter(inactiveSchedule).length;
@@ -663,21 +653,16 @@ window.addEventListener("resize", placeFilter);
 document.addEventListener("scroll", placeFilter, true);
 
 function renderList() {
-  const query = $("query").value.trim().toLowerCase(),
-    event = $("trigger").value;
+  const query = $("query").value.trim().toLowerCase();
   const match = (f) =>
     (!repoFilter || f.repo.name === repoFilter) &&
     (!query || (f.name + " " + f.repo.name).toLowerCase().includes(query));
-  const filtered = flows.filter(
-    (f) => match(f) && (!event || f.events.includes(event)),
-  );
+  const filtered = flows.filter(match);
   const view = tableViews.results;
   const current = filtered.map((flow) => ({
     flow, run: inactiveSchedule(flow) ? null : flow.outcome, status: workflowStatus(flow),
   }));
-  const history = failures.filter(
-    (x) => match(x.flow) && (!event || x.run.event === event),
-  );
+  const history = failures.filter((x) => match(x.flow));
   const base = {
     all: current,
     attention: current.filter((x) => needsAttention(x.flow)),
@@ -724,7 +709,7 @@ function renderList() {
   const header = filterChips(view) + tableHeader(view, true);
   if (!rows.length) {
     const filters = Boolean(
-      query || event || repoFilter || Object.keys(view.filters).length,
+      query || repoFilter || Object.keys(view.filters).length,
     );
     updateTable(
       "results",
@@ -925,7 +910,7 @@ function details(id) {
   $("details").showModal();
 }
 $("period").onchange = renderChart;
-$("query").oninput = $("trigger").onchange = () => {
+$("query").oninput = () => {
   page = 1;
   renderList();
 };
@@ -965,7 +950,6 @@ document.addEventListener("click", (e) => {
     tab = "all";
     page = 1;
     $("query").value = "";
-    $("trigger").value = "";
     location.hash = "overview";
     requestAnimationFrame(() => $("watchlist").scrollIntoView());
     return;
@@ -980,7 +964,6 @@ document.addEventListener("click", (e) => {
     tableViews.results.filters = {};
     repoFilter = "";
     $("query").value = "";
-    $("trigger").value = "";
     page = 1;
   } else if (b.id === "prev") page--;
   else if (b.id === "next") page++;
