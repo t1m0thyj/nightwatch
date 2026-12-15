@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -19,10 +20,20 @@ class WorkflowScope(unittest.TestCase):
         self.assertFalse(track('shared.yml', ['workflow_call']))
 
     def test_public_inventory_fails_closed_on_unknown_visibility(self):
-        rows = [{'private': False, 'visibility': 'public'}, {'private': True, 'visibility': 'private'},
+        rows = [{'private': False, 'visibility': 'public', 'archived': False}, {'private': True, 'visibility': 'private'},
                 {'private': False, 'visibility': 'internal'}, {'private': False}]
         with patch('scripts.refresh.pages', return_value=[rows]):
             self.assertEqual(discover('example/team', True, ''), rows[:1])
+
+    def test_discovery_skips_archived_repositories_in_both_inventory_modes(self):
+        active = dict(full_name='example/active', archived=False, private=False, visibility='public')
+        archived = dict(active, full_name='example/archived', archived=True)
+        rows = [active, archived]
+        with patch('scripts.refresh.pages', return_value=[rows]):
+            self.assertEqual(discover('example/team', False, ''), [active])
+        inventory = json.dumps({'team': 'example/team', 'repositories': [r['full_name'] for r in rows]})
+        with patch('scripts.refresh.api', side_effect=rows):
+            self.assertEqual(discover('example/team', True, inventory), [active])
 
     def test_scan_distinguishes_inactivity_from_manual_disablement_and_run_results(self):
         cases = [

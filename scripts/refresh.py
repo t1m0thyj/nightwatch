@@ -176,7 +176,7 @@ def discover(team, public_only, inventory):
         repos = [r for batch in pages(f'orgs/{org}/teams/{slug}/repos') for r in batch]
     if public_only:
         repos = [r for r in repos if r.get('visibility') == 'public' and r.get('private') is False]
-    return repos
+    return [r for r in repos if r['archived'] is False]
 
 
 def refresh():

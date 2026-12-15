@@ -21,6 +21,8 @@ The public site only includes repositories that GitHub identifies as public. Loc
 
 ## Coverage
 
+Each refresh checks repository archive status before scanning workflows. Archived repositories drop out of the watchlist, repository inventory and totals. An eligible repository rejoins the scan after it is unarchived.
+
 **Needs attention** shows workflows whose latest decisive run failed and scheduled workflows GitHub marks `disabled_inactivity`. Filter the Outcome column by **Disabled for inactivity** to find stopped schedules, even if their last run passed or they have no runs. The flag clears on the next refresh after GitHub reports the workflow active. Run history and pass rate use actual runs. Timeouts, startup failures, stale runs and action-required results count as failures. Later successes clear them. **Failed runs** includes recovered workflows over the last 30 UTC calendar days. Run dates use the start time, and GitHub supplies the current attempt for each run.
 
 The collector reads active and inactivity-disabled workflow definitions on each repository’s default branch. It excludes PR and merge-queue workflows, including mixed PR/scheduled workflows, unless their paths are explicitly included. It checks up to 100 check suites on the head commit of each of the 25 most recently updated PRs to identify push-triggered PR checks. That sample can miss rarely used push-only checks. Reusable-only workflows are tracked through their callers.
