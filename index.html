@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Nightwatch · Workflow dashboard</title>
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/dashboard.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topwrap">
+        <a class="brand" href="#overview"
+          ><img src="assets/mark.svg" alt="" />Nightwatch</a
+        >
+        <nav aria-label="Dashboard navigation">
+          <a href="#overview" id="overview-nav">Overview</a
+          ><a href="#repositories" id="repositories-nav">Repositories</a>
+        </nav>
+        <a
+          class="team-link"
+          id="team-link" hidden
+          target="_blank"
+          rel="noopener"
+          ><span data-icon="github"></span><span>Team on GitHub</span
+          ><span data-icon="external"></span
+        ></a>
+      </div>
+    </header>
+    <main>
+      <div class="hero">
+        <div>
+          <div class="team-name">
+            <span class="team-dot"></span><span id="team-name">GITHUB ACTIONS</span>
+          </div>
+          <h1 id="heading">Workflow overview</h1>
+          <p id="subtitle">
+            Nightly and background GitHub Actions across team repositories.
+          </p>
+        </div>
+        <div class="refresh">
+          <div>
+            <span data-icon="moon"></span> Nightly refresh <b id="schedule"></b>
+          </div>
+          <small id="updated"></small>
+        </div>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <section id="overview">
+        <div class="metrics" id="metrics"></div>
+        <div class="panels">
+          <section class="panel activity">
+            <div class="panel-head">
+              <div>
+                <h2>Run activity</h2>
+                <div class="legend">
+                  <span><i class="swatch passed"></i>Passed</span
+                  ><span><i class="swatch failed"></i>Failed</span
+                  ><span><i class="swatch other"></i>Other</span>
+                </div>
+              </div>
+              <select aria-label="Activity period" id="period">
+                <option value="7">Last 7 days</option>
+                <option selected value="14">Last 14 days</option>
+                <option value="30">Last 30 days</option>
+              </select>
+            </div>
+            <div id="chart"></div>
+          </section>
+          <section class="panel spotlight" id="spotlight"></section>
+        </div>
+        <section class="panel watchlist" id="watchlist">
+          <div class="list-head">
+            <div>
+              <h2>Workflow watchlist</h2>
+              <p id="watch-caption">Latest outcomes for monitored workflows.</p>
+            </div>
+            <div class="controls">
+              <label class="search"
+                ><span data-icon="search"></span
+                ><input
+                  id="query"
+                  aria-label="Search workflows or repositories"
+                  placeholder="Search workflows…"
+                  type="search" /></label
+              ><select id="trigger" aria-label="Filter by trigger">
+                <option value="">All triggers</option>
+              </select>
+            </div>
+          </div>
+          <div class="tabs" aria-label="Workflow filter" id="tabs"></div>
+          <div id="results"></div>
+        </section>
+      </section>
+      <section id="repositories" class="panel" hidden>
+        <div class="list-head">
+          <div>
+            <h2>Team repositories</h2>
+            <p id="inventory-count"></p>
+          </div>
+          <label class="search"
+            ><span data-icon="search"></span
+            ><input
+              id="repo-query"
+              type="search"
+              placeholder="Search repositories…"
+              aria-label="Search repositories"
+          /></label>
+        </div>
+        <div id="inventory"></div>
+      </section>
+      <footer>
+        <span><img src="assets/mark.svg" alt="" />Nightwatch</span
+        ><span>GitHub Actions workflow monitor</span>
+      </footer>
+    </main>
+    <div
+      id="column-filter"
+      popover="auto"
+      role="dialog"
+      aria-labelledby="column-filter-title"
+    >
+      <form id="filter-form">
+        <h3 id="column-filter-title"></h3>
+        <div id="filter-fields"></div>
+        <div class="filter-actions">
+          <button type="button" id="clear-column">Clear</button>
+          <button type="submit">Apply filter</button>
+        </div>
+      </form>
+    </div>
+    <dialog id="details"><div id="detail-body"></div></dialog>
+    <script src="data/snapshot.js"></script>
+    <script src="data/status.js"></script>
+    <script src="assets/dashboard.js"></script>
+  </body>
+</html>

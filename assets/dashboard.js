@@ -1,0 +1,1005 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const icons = {
+  github:
+    '<path d="M9 20c-5 1-5-2-7-2m14 5v-4c0-1-.2-1.8-.9-2.4 3.2-.4 6.4-1.6 6.4-7A5.4 5.4 0 0 0 20 5.8a5 5 0 0 0-.2-3.8s-1.2-.4-4 1.5a13 13 0 0 0-7.4 0C5.6 1.6 4.4 2 4.4 2a5 5 0 0 0-.2 3.8 5.4 5.4 0 0 0-1.5 3.8c0 5.4 3.2 6.6 6.4 7-.6.5-.9 1.3-.9 2.4v4"/>',
+  ascending: '<path d="M12 20V4m-6 6 6-6 6 6"/>',
+  descending: '<path d="M12 4v16m-6-6 6 6 6-6"/>',
+  sortable: '<path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/>',
+  filter: '<path d="M3 5h18l-7 8v6l-4 2v-8Z"/>',
+  external:
+    '<path d="M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>',
+  moon: '<path d="M20.5 14A9 9 0 0 1 10 3a9 9 0 1 0 10.5 11Z"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+  alert:
+    '<path d="m10.3 4-8 14a1.7 1.7 0 0 0 1.5 2.5h16.4a1.7 1.7 0 0 0 1.5-2.5l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/>',
+  workflow:
+    '<rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="15" y="15" width="6" height="6" rx="1.2"/><path d="M6 9v5a4 4 0 0 0 4 4h5"/>',
+  repo: '<path d="M5 4a2 2 0 0 1 2-2h12v19H7a2 2 0 0 1-2-2V4Zm0 14a2 2 0 0 1 2-2h12M9 6h6"/>',
+  pulse: '<path d="M2 13h5l3-8 4 15 3-10 2 3h3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bolt: '<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>',
+  x: '<path d="m6 6 12 12M6 18 18 6"/>',
+  check: '<path d="m4 12 5 5L20 6"/>',
+};
+function icon(name) {
+  return (
+    '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+    icons[name] +
+    "</svg>"
+  );
+}
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+function esc(val) {
+  return String(val ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}
+function href(url) {
+  try {
+    const value = new URL(url);
+    if (value.protocol === "https:" && value.hostname === "github.com")
+      return esc(value.href);
+  } catch {}
+  return "#";
+}
+function external(url, title, cls = "") {
+  return (
+    '<a class="' +
+    cls +
+    '" href="' +
+    href(url) +
+    '" target="_blank" rel="noopener">' +
+    title +
+    "</a>"
+  );
+}
+const failed = new Set([
+  "failure",
+  "timed_out",
+  "startup_failure",
+  "action_required",
+  "stale",
+]);
+const labels = {
+  failure: "Failed",
+  success: "Passed",
+  startup_failure: "Startup failure",
+  timed_out: "Timed out",
+  action_required: "Action required",
+  stale: "Stale",
+  none: "No runs",
+  in_progress: "In progress",
+  schedule: "Scheduled",
+  workflow_dispatch: "Manual",
+  workflow_run: "Workflow run",
+  pull_request_target: "PR activity",
+};
+const label = (v) =>
+  labels[v] || (v.charAt(0).toUpperCase() + v.slice(1)).replaceAll("_", " ");
+const format = (n) => n.toLocaleString();
+const dayMs = 86400000;
+const date = (at, options = {}) =>
+  new Date(at).toLocaleString(undefined, options);
+const absTime = (at) =>
+  date(at, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+function ago(at) {
+  const mins = Math.floor((Date.now() - Date.parse(at)) / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return mins + "m ago";
+  if (mins < 1440) return Math.floor(mins / 60) + "h ago";
+  if (mins < 1440 * 7) return Math.floor(mins / 1440) + "d ago";
+  return date(at, { month: "short", day: "numeric", year: "numeric" });
+}
+function when(at) {
+  return at
+    ? '<time class="time" datetime="' +
+        esc(at) +
+        '" title="' +
+        esc(absTime(at)) +
+        '">' +
+        esc(ago(at)) +
+        "</time>"
+    : "—";
+}
+function pill(result) {
+  return (
+    '<span class="pill ' +
+    (failed.has(result) ? "red" : result === "success" ? "green" : "neutral") +
+    '">' +
+    esc(label(result)) +
+    "</span>"
+  );
+}
+let snapshot,
+  repos = [],
+  flows = [],
+  runs = [],
+  failures = [],
+  attention = [];
+let tab = "attention",
+  page = 1,
+  repoFilter = "";
+const perPage = 25;
+const tabs = [
+  ["attention", "Needs attention"],
+  ["all", "All workflows"],
+  ["history", "Failed runs"],
+];
+const pageName = () =>
+  location.hash === "#repositories" ? "repositories" : "overview";
+function prepare() {
+  snapshot = window.WORKFLOW_SNAPSHOT;
+  repos = snapshot?.repos || [];
+  flows = repos.flatMap((repo) =>
+    repo.workflows.map((w) => ({
+      ...w,
+      repo,
+      outcome: w.decisive || w.latest,
+    })),
+  );
+  runs = flows
+    .flatMap((flow) =>
+      flow.runs
+        .filter((r) => r.at.slice(0, 10) >= snapshot.from)
+        .map((run) => ({ flow, run })),
+    )
+    .sort((a, b) => b.run.at.localeCompare(a.run.at));
+  failures = runs.filter((x) => failed.has(x.run.result));
+  attention = flows.filter((f) => failed.has(f.outcome?.result));
+  const previous = $("trigger").value;
+  $("trigger").innerHTML =
+    '<option value="">All triggers</option>' +
+    Array.from(new Set(flows.flatMap((f) => f.events)))
+      .sort()
+      .map(
+        (e) => '<option value="' + esc(e) + '">' + esc(label(e)) + "</option>",
+      )
+      .join("");
+  $("trigger").value = previous;
+}
+function renderSummary() {
+  const affected = new Set(attention.map((f) => f.repo.name)).size;
+  const decided = runs.filter(
+    (x) => failed.has(x.run.result) || x.run.result === "success",
+  );
+  const rate = decided.length
+    ? Math.round((1000 * (decided.length - failures.length)) / decided.length) /
+        10 +
+      "%"
+    : "—";
+  const cards = [
+    [
+      "alert",
+      "red",
+      "Failing workflows",
+      format(attention.length),
+      "Across " +
+        format(affected) +
+        " " +
+        (affected === 1 ? "repository" : "repositories"),
+    ],
+    [
+      "workflow",
+      "green",
+      "Tracked workflows",
+      format(flows.length),
+      "Nightly & background automation",
+    ],
+    [
+      "repo",
+      "blue",
+      "Repositories",
+      format(repos.length),
+      snapshot?.inventorySource === "configured" ? "In the configured inventory" : "In the monitored team",
+    ],
+    [
+      "pulse",
+      "violet",
+      "Pass rate",
+      rate,
+      "Completed passes & failures · 30 days",
+    ],
+  ];
+  $("metrics").innerHTML = cards
+    .map(
+      ([i, c, l, v, n]) =>
+        '<div class="metric"><div class="metric-head"><span class="metric-icon ' +
+        c +
+        '">' +
+        icon(i) +
+        "</span>" +
+        l +
+        '</div><div class="metric-value">' +
+        (snapshot ? v : "—") +
+        '</div><div class="metric-note">' +
+        n +
+        "</div></div>",
+    )
+    .join("");
+  const newest =
+    failures[0] ||
+    attention
+      .filter((f) => f.outcome)
+      .map((flow) => ({ flow, run: flow.outcome }))
+      .sort((a, b) => b.run.at.localeCompare(a.run.at))[0];
+  $("spotlight").innerHTML =
+    '<div class="spot-top"><span class="spot-icon ' +
+    (newest ? "red" : "green") +
+    '">' +
+    icon(newest ? "alert" : "check") +
+    "</span>Latest failed run</div>" +
+    (newest
+      ? "<div><h3>" +
+        esc(newest.flow.name) +
+        '</h3><div class="spot-meta">' +
+        icon("repo") +
+        esc(newest.flow.repo.name) +
+        "</div>" +
+        pill(newest.run.result) +
+        '</div><div class="spot-bottom">' +
+        when(newest.run.at) +
+        external(
+          newest.run.url,
+          "Open run " + icon("external"),
+          "link-action",
+        ) +
+        "</div>"
+      : "<h3>" +
+        (snapshot ? "No failures recorded" : "Awaiting first refresh") +
+        '</h3><span class="time">Last 30 days</span>');
+  renderChart();
+}
+function renderChart() {
+  const count = Number($("period").value);
+  const end = Date.parse(
+    (snapshot?.updated || new Date().toISOString()).slice(0, 10) + "T00:00:00Z",
+  );
+  const days = Array.from({ length: count }, (_, i) => ({
+    at: new Date(end - (count - i - 1) * dayMs).toISOString().slice(0, 10),
+    passed: 0,
+    failed: 0,
+    other: 0,
+  }));
+  const byDate = new Map(days.map((d) => [d.at, d]));
+  runs.forEach(({ run }) => {
+    const d = byDate.get(run.at.slice(0, 10));
+    if (d)
+      d[
+        run.result === "success"
+          ? "passed"
+          : failed.has(run.result)
+            ? "failed"
+            : "other"
+      ]++;
+  });
+  const peak = Math.max(1, ...days.map((d) => d.passed + d.failed + d.other));
+  const step = Math.max(1, 10 ** Math.floor(Math.log10(peak)) / 2);
+  const top = Math.max(2, Math.ceil(peak / (2 * step)) * step * 2);
+  const grid = [0, 0.5, 1]
+    .map(
+      (n) =>
+        '<div class="gridline" style="bottom:' +
+        n * 100 +
+        '%"><span>' +
+        format(n * top) +
+        "</span></div>",
+    )
+    .join("");
+  const dateLabel = (d) =>
+    date(d + "T12:00:00Z", { month: "short", day: "numeric", timeZone: "UTC" });
+  const bars = days
+    .map((d) => {
+      const total = d.passed + d.failed + d.other;
+      const tip =
+        dateLabel(d.at) +
+        " UTC · " +
+        d.passed +
+        " passed, " +
+        d.failed +
+        " failed, " +
+        d.other +
+        " other";
+      return (
+        '<div class="bar-day" tabindex="0" role="img" aria-label="' +
+        esc(tip) +
+        '"><div class="bar-stack" style="height:' +
+        (100 * total) / top +
+        '%">' +
+        ["passed", "other", "failed"]
+          .map(
+            (k) =>
+              '<i class="' +
+              k +
+              '" style="height:' +
+              (total ? (d[k] * 100) / total : 0) +
+              '%"></i>',
+          )
+          .join("") +
+        '</div><span class="chart-tip">' +
+        esc(tip) +
+        "</span></div>"
+      );
+    })
+    .join("");
+  const ticks = [
+    0,
+    Math.round((count - 1) / 3),
+    Math.round(((count - 1) * 2) / 3),
+    count - 1,
+  ];
+  $("chart").innerHTML =
+    '<div class="plot">' +
+    grid +
+    bars +
+    '</div><div class="chart-dates">' +
+    ticks
+      .map((i) => "<span>" + esc(dateLabel(days[i].at)) + "</span>")
+      .join("") +
+    "</div>";
+}
+function presentRow({ flow: f, run: r }) {
+  const event = r?.event || f.events[0] || "none";
+  const stale = f.repo.stale
+    ? '<span class="row-note subtle warning">Refresh incomplete</span>'
+    : "";
+  return (
+    '<tr><td><button class="table-name" data-detail="' +
+    f.id +
+    '">' +
+    esc(f.name) +
+    "</button>" +
+    stale +
+    "</td><td>" +
+    external(
+      "https://github.com/" + f.repo.name,
+      esc(f.repo.name.split("/")[1]),
+      "repourl",
+    ) +
+    "</td><td>" +
+    pill(r?.result || "none") +
+    '</td><td><span class="trigger">' +
+    icon(event === "schedule" ? "clock" : "bolt") +
+    esc(label(event)) +
+    "</span></td><td>" +
+    when(r?.at) +
+    "</td><td>" +
+    external(
+      r?.url || f.url,
+      '<span aria-label="Open ' +
+        (r ? "run" : "workflow") +
+        ' on GitHub">' +
+        icon("external") +
+        "</span>",
+      "table-link",
+    ) +
+    "</td></tr>"
+  );
+}
+const workflowColumns = {
+  workflow: { title: "Workflow", read: (row) => row.flow.name },
+  repository: {
+    title: "Repository",
+    read: (row) => row.flow.repo.name.split("/")[1],
+  },
+  outcome: {
+    title: "Outcome",
+    read: (row) => label(row.run?.result || "none"),
+  },
+  trigger: {
+    title: "Run trigger",
+    read: (row) => label(row.run?.event || row.flow.events[0] || "none"),
+  },
+  started: { title: "Run started", kind: "date", read: (row) => row.run?.at },
+};
+const inventoryColumns = {
+  repository: { title: "Repository", read: (repo) => repo.name },
+  tracked: {
+    title: "Tracked workflows",
+    kind: "number",
+    read: (repo) => (repo.checked ? repo.workflows.length : null),
+  },
+  failing: {
+    title: "Failing workflows",
+    kind: "number",
+    read: (repo) =>
+      repo.checked
+        ? repo.workflows.filter((w) =>
+            failed.has((w.decisive || w.latest)?.result),
+          ).length
+        : null,
+  },
+  checked: {
+    title: "Last checked",
+    kind: "date",
+    read: (repo) => repo.checked,
+  },
+};
+const tableViews = {
+  results: {
+    columns: workflowColumns,
+    filters: {},
+    sort: "started",
+    direction: "descending",
+    render: renderList,
+  },
+  inventory: {
+    columns: inventoryColumns,
+    filters: {},
+    sort: null,
+    direction: "ascending",
+    render: inventory,
+  },
+};
+const collator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
+function matchesColumns(view, row) {
+  return Object.entries(view.filters).every(([key, filter]) => {
+    const column = view.columns[key];
+    const value = column.read(row);
+    if (filter.values) return filter.values.has(value);
+    const timestamp = Date.parse(value);
+    return timestamp >= filter.min && timestamp <= filter.max;
+  });
+}
+
+function sortRows(view, rows) {
+  if (!view.sort) return rows;
+  const column = view.columns[view.sort];
+  const sign = view.direction === "ascending" ? 1 : -1;
+  return rows.sort((a, b) => {
+    const left = column.read(a),
+      right = column.read(b);
+    if (left == null || right == null)
+      return Number(left == null) - Number(right == null);
+    if (column.kind === "date")
+      return sign * (Date.parse(left) - Date.parse(right));
+    if (column.kind === "number") return sign * (left - right);
+    return sign * collator.compare(left, right);
+  });
+}
+
+function updateTable(container, html) {
+  const region = $(container);
+  const scrollLeft = region.querySelector(".table-wrap")?.scrollLeft || 0;
+  region.innerHTML = html;
+  region.querySelector(".table-wrap").scrollLeft = scrollLeft;
+}
+
+function tableHeader(view, hasLink = false) {
+  const cells = Object.entries(view.columns).map(([key, column]) => {
+    const sort = view.sort === key ? view.direction : "";
+    const active = Boolean(view.filters[key]);
+    return `<th scope="col"${sort ? ` aria-sort="${sort}"` : ""}>
+      <div class="column-controls">
+        <button class="column-sort" data-sort="${key}" aria-label="Sort by ${column.title}">${column.title}${icon(sort || "sortable")}</button>
+        <button class="column-funnel" data-column="${key}" data-active="${active}" aria-haspopup="dialog" aria-controls="column-filter" aria-expanded="false" aria-label="Filter ${column.title}${active ? ", filter applied" : ""}" title="Filter ${column.title}">${icon("filter")}</button>
+      </div></th>`;
+  });
+  if (hasLink) cells.push('<th scope="col" aria-label="GitHub link"></th>');
+  return (
+    '<div class="table-wrap"><table><thead><tr>' +
+    cells.join("") +
+    "</tr></thead><tbody>"
+  );
+}
+
+function filterChips(view) {
+  const chips = Object.entries(view.filters).map(([key, filter]) => {
+    const title = view.columns[key].title;
+    const range = [
+      filter.from && "from " + filter.from,
+      filter.to && "to " + filter.to,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const selected = filter.values
+      ? Array.from(filter.values, choiceLabel)
+      : [];
+    const summary =
+      selected.length > 2 ? selected.length + " values" : selected.join(", ");
+    const description = title + " · " + (summary || range);
+    return `<button class="filter-chip" data-remove="${key}" aria-label="Remove ${esc(description)}">${esc(description)} ${icon("x")}</button>`;
+  });
+  return chips.length
+    ? '<div class="filter-chips">' + chips.join("") + "</div>"
+    : "";
+}
+
+const filterMenu = $("column-filter");
+let editingColumn = null;
+function placeFilter() {
+  if (!editingColumn || !filterMenu.matches(":popover-open")) return;
+  const { container, key } = editingColumn;
+  const button = $(container).querySelector(`[data-column="${key}"]`);
+  if (!button) {
+    filterMenu.hidePopover();
+    return;
+  }
+  const rect = button.getBoundingClientRect();
+  const gap = 6,
+    margin = 8;
+  const left = Math.max(
+    margin,
+    Math.min(
+      rect.right - filterMenu.offsetWidth,
+      innerWidth - filterMenu.offsetWidth - margin,
+    ),
+  );
+  const below = rect.bottom + gap;
+  const top =
+    below + filterMenu.offsetHeight <= innerHeight - margin
+      ? below
+      : rect.top - filterMenu.offsetHeight - gap;
+  filterMenu.style.left = left + "px";
+  filterMenu.style.top =
+    Math.max(
+      margin,
+      Math.min(top, innerHeight - filterMenu.offsetHeight - margin),
+    ) + "px";
+  button.setAttribute("aria-expanded", "true");
+}
+
+function choiceLabel(value) {
+  if (value == null) return "Unknown";
+  return typeof value === "number" ? format(value) : value;
+}
+
+function openFilter(container, key, button) {
+  if (filterMenu.matches(":popover-open")) filterMenu.hidePopover();
+  const view = tableViews[container];
+  const column = view.columns[key],
+    filter = view.filters[key] || {};
+  editingColumn = { container, key };
+  $("column-filter-title").textContent = "Filter " + column.title.toLowerCase();
+  if (column.kind === "date") {
+    $("filter-fields").innerHTML =
+      `<label>From<input name="from" type="date" value="${esc(filter.from)}"></label>
+      <label>Through<input name="to" type="date" value="${esc(filter.to)}"></label>`;
+  } else {
+    const selected = filter.values || new Set();
+    const choices = Array.from(
+      new Set([...view.sourceRows.map(column.read), ...selected]),
+    );
+    choices.sort((a, b) => {
+      if (a == null || b == null) return Number(a == null) - Number(b == null);
+      return collator.compare(a, b);
+    });
+    editingColumn.choices = choices;
+    const options = choices.map(
+      (value, index) =>
+        `<label><input type="checkbox" name="choice" value="${index}" ${selected.has(value) ? "checked" : ""}><span>${esc(choiceLabel(value))}</span></label>`,
+    );
+    $("filter-fields").innerHTML = options.length
+      ? `<div class="filter-options" role="group" aria-labelledby="column-filter-title">${options.join("")}</div>`
+      : '<span class="subtle">No values in this view.</span>';
+  }
+  filterMenu.showPopover({ source: button });
+  placeFilter();
+  ($("filter-fields").querySelector("input") || $("clear-column")).focus({
+    preventScroll: true,
+  });
+}
+
+function setColumnFilter(container, key, filter) {
+  const view = tableViews[container];
+  if (filter) view.filters[key] = filter;
+  else delete view.filters[key];
+  if (filterMenu.matches(":popover-open")) filterMenu.hidePopover();
+  if (container === "results") page = 1;
+  view.render();
+  $(container)
+    .querySelector(`[data-column="${key}"]`)
+    .focus({ preventScroll: true });
+}
+
+$("filter-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const { container, key } = editingColumn;
+  const fields = new FormData(event.currentTarget);
+  const values = new Set(
+    fields
+      .getAll("choice")
+      .map((index) => editingColumn.choices[Number(index)]),
+  );
+  let filter = values.size ? { values } : null;
+  const from = fields.get("from"),
+    to = fields.get("to");
+  if (from || to) {
+    const min = from ? Date.parse(from + "T00:00:00") : -Infinity;
+    const max = to ? Date.parse(to + "T23:59:59.999") : Infinity;
+    if (max < min) {
+      const end = event.currentTarget.elements.to;
+      end.setCustomValidity(
+        "The upper bound must be on or after the lower bound.",
+      );
+      end.reportValidity();
+      return;
+    }
+    filter = { from, to, min, max };
+  }
+  setColumnFilter(container, key, filter);
+});
+$("filter-form").addEventListener("input", () =>
+  $("filter-form").elements.to?.setCustomValidity(""),
+);
+$("clear-column").onclick = () =>
+  setColumnFilter(editingColumn.container, editingColumn.key, null);
+filterMenu.addEventListener("beforetoggle", (event) => {
+  if (event.newState !== "closed" || !editingColumn) return;
+  const { container, key } = editingColumn;
+  $(container)
+    .querySelector(`[data-column="${key}"]`)
+    ?.setAttribute("aria-expanded", "false");
+  editingColumn = null;
+});
+window.addEventListener("resize", placeFilter);
+document.addEventListener("scroll", placeFilter, true);
+
+function renderList() {
+  const query = $("query").value.trim().toLowerCase(),
+    event = $("trigger").value;
+  const match = (f) =>
+    (!repoFilter || f.repo.name === repoFilter) &&
+    (!query || (f.name + " " + f.repo.name).toLowerCase().includes(query));
+  const filtered = flows.filter(
+    (f) => match(f) && (!event || f.events.includes(event)),
+  );
+  const view = tableViews.results;
+  const current = filtered.map((flow) => ({ flow, run: flow.outcome }));
+  const history = failures.filter(
+    (x) => match(x.flow) && (!event || x.run.event === event),
+  );
+  const base = {
+    all: current,
+    attention: current.filter((x) => failed.has(x.run?.result)),
+    history,
+  };
+  view.sourceRows = base[tab];
+  const sets = Object.fromEntries(
+    Object.entries(base).map(([key, rows]) => [
+      key,
+      rows.filter((row) => matchesColumns(view, row)),
+    ]),
+  );
+  $("tabs").innerHTML = tabs
+    .map(
+      ([key, name]) =>
+        '<button aria-pressed="' +
+        (key === tab) +
+        '" data-tab="' +
+        key +
+        '">' +
+        name +
+        '<span class="count">' +
+        format(sets[key].length) +
+        "</span></button>",
+    )
+    .join("");
+  const copy =
+    tab === "history"
+      ? "Failed runs in the last 30 days, including workflows that recovered."
+      : tab === "attention"
+        ? "Failures awaiting a successful run."
+        : "Latest pass or failure for each monitored workflow.";
+  $("watch-caption").innerHTML =
+    copy +
+    (repoFilter
+      ? ' <button class="repository-filter" id="clear-repo">' +
+        esc(repoFilter) +
+        " ×</button>"
+      : "");
+  const rows = sortRows(view, sets[tab]),
+    max = Math.max(1, Math.ceil(rows.length / perPage));
+  page = Math.min(max, page);
+  const start = (page - 1) * perPage;
+  const header = filterChips(view) + tableHeader(view, true);
+  if (!rows.length) {
+    const filters = Boolean(
+      query || event || repoFilter || Object.keys(view.filters).length,
+    );
+    updateTable(
+      "results",
+      header +
+        '</tbody></table></div><div class="empty">' +
+        (filters
+          ? "No matches for these filters."
+          : !snapshot
+            ? "Waiting for a GitHub snapshot."
+            : tab === "attention"
+              ? "No monitored workflows currently need attention."
+              : tab === "history"
+                ? "No failed runs in the last 30 days."
+                : "No workflows in this view.") +
+        (filters
+          ? '<button class="clear" id="reset">Clear filters</button>'
+          : "") +
+        "</div>",
+    );
+    return;
+  }
+  updateTable(
+    "results",
+    header +
+      rows
+        .slice(start, start + perPage)
+        .map(presentRow)
+        .join("") +
+      '</tbody></table></div><div class="pagination"><span>' +
+      format(start + 1) +
+      "–" +
+      format(Math.min(start + perPage, rows.length)) +
+      " of " +
+      format(rows.length) +
+      '</span><div><button id="prev" ' +
+      (page === 1 ? "disabled" : "") +
+      '>Previous</button><button id="next" ' +
+      (page === max ? "disabled" : "") +
+      ">Next</button></div></div>",
+  );
+}
+function inventory() {
+  const query = $("repo-query").value.trim().toLowerCase();
+  const view = tableViews.inventory;
+  view.sourceRows = repos.filter((repo) =>
+    repo.name.toLowerCase().includes(query),
+  );
+  const list = sortRows(
+    view,
+    view.sourceRows
+      .filter((row) => matchesColumns(view, row))
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.stale)) - Number(Boolean(a.stale)) ||
+          a.name.localeCompare(b.name),
+      ),
+  );
+  $("inventory-count").textContent =
+    list.length + " of " + repos.length + " monitored repositories";
+  updateTable(
+    "inventory",
+    filterChips(view) +
+      tableHeader(view) +
+      list
+        .map((r) => {
+          const badges = [
+            r.private ? "Private" : "",
+            r.archived ? "Archived" : "",
+          ]
+            .filter(Boolean)
+            .map((x) => "<span>" + x + "</span>")
+            .join("");
+          return (
+            '<tr><td><button class="table-name" data-repo="' +
+            esc(r.name) +
+            '">' +
+            esc(r.name) +
+            '</button><span class="repo-badges">' +
+            badges +
+            "</span></td><td>" +
+            (r.checked ? format(r.workflows.length) : "—") +
+            "</td><td>" +
+            (r.checked ? format(inventoryColumns.failing.read(r)) : "—") +
+            "</td><td>" +
+            when(r.checked) +
+            (r.stale ? ' <span class="warning">Incomplete</span>' : "") +
+            "</td></tr>"
+          );
+        })
+        .join("") +
+      "</tbody></table></div>" +
+      (list.length
+        ? ""
+        : '<div class="empty">No repositories match this view.</div>'),
+  );
+}
+function renderPage() {
+  if (
+    filterMenu.matches(":popover-open") &&
+    editingColumn?.container !==
+      (pageName() === "overview" ? "results" : "inventory")
+  )
+    filterMenu.hidePopover();
+  const view = pageName(),
+    overview = view === "overview";
+  for (const id of ["overview", "repositories"]) {
+    $(id).hidden = id !== view;
+    if (id === view) $(id + "-nav").setAttribute("aria-current", "page");
+    else $(id + "-nav").removeAttribute("aria-current");
+  }
+  $("heading").textContent = overview ? "Workflow overview" : "Repositories";
+  $("subtitle").textContent = overview
+    ? "Nightly and background GitHub Actions across team repositories."
+    : "Workflow coverage across monitored repositories.";
+  const team = snapshot?.team;
+  $("team-name").textContent = team || "GitHub Actions";
+  $("team-link").hidden = !team;
+  if (team) {
+    const [org, slug] = team.split("/").map(encodeURIComponent);
+    $("team-link").href = `https://github.com/orgs/${org}/teams/${slug}`;
+  }
+  $("schedule").textContent = snapshot?.schedule || "";
+  $("updated").textContent = snapshot
+    ? "Updated " + absTime(snapshot.updated)
+    : "No snapshot yet";
+  const status = window.WORKFLOW_STATUS,
+    messages = [];
+  if (status?.failed)
+    messages.push(
+      "The latest GitHub refresh failed. Showing the last available snapshot.",
+    );
+  if (status?.partial)
+    messages.push(
+      "Refresh incomplete for " +
+        status.partial +
+        " repositories. See last-checked times in Repositories.",
+    );
+  if (!snapshot)
+    messages.push(
+      "Waiting for the first refresh. Run python3 scripts/refresh.py to load GitHub data.",
+    );
+  else if (Date.now() - Date.parse(snapshot.updated) > 36 * 3600000)
+    messages.push(
+      "The snapshot is over 36 hours old. Check the nightly refresh log.",
+    );
+  $("notice").hidden = !messages.length;
+  $("notice").textContent = messages.join(" ");
+  if (overview) {
+    renderSummary();
+    renderList();
+  } else inventory();
+  placeFilter();
+}
+function details(id) {
+  const f = flows.find((x) => String(x.id) === id);
+  if (!f) return;
+  const recent = f.runs.filter((r) => r.at.slice(0, 10) >= snapshot.from);
+  $("detail-body").innerHTML =
+    '<div class="dialog-header"><div><div class="spot-meta">' +
+    esc(f.repo.name) +
+    '</div><h2 id="dialog-title">' +
+    esc(f.name) +
+    '</h2></div><button class="close" aria-label="Close details">' +
+    icon("x") +
+    '</button></div><div class="detail-meta">' +
+    pill(f.outcome?.result || "none") +
+    '<span class="subtle">' +
+    esc(f.events.map(label).join(" · ")) +
+    '</span></div><p class="subtle">' +
+    esc(f.path) +
+    '</p><h3 style="margin-top:18px">Run history</h3><div class="detail-history"><ul class="history">' +
+    recent
+      .map(
+        (r) =>
+          "<li>" +
+          pill(r.result) +
+          "<span>" +
+          esc(label(r.event)) +
+          "</span>" +
+          when(r.at) +
+          external(r.url, "#" + r.number + " " + icon("external")) +
+          "</li>",
+      )
+      .join("") +
+    "</ul></div>" +
+    (!recent.length
+      ? '<p class="subtle">No runs in the last 30 days.</p>'
+      : "") +
+    external(
+      f.url,
+      "View workflow on GitHub " + icon("external"),
+      "link-action",
+    );
+  $("details").setAttribute("aria-labelledby", "dialog-title");
+  $("details").showModal();
+}
+$("period").onchange = renderChart;
+$("query").oninput = $("trigger").onchange = () => {
+  page = 1;
+  renderList();
+};
+$("repo-query").oninput = inventory;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const container = b.closest("#results, #inventory")?.id;
+  const view = tableViews[container];
+  if (b.dataset.sort) {
+    const key = b.dataset.sort;
+    const descendingFirst = ["number", "date"].includes(view.columns[key].kind);
+    view.direction =
+      view.sort === key
+        ? view.direction === "ascending"
+          ? "descending"
+          : "ascending"
+        : descendingFirst
+          ? "descending"
+          : "ascending";
+    view.sort = key;
+    if (container === "results") page = 1;
+    view.render();
+    $(container)
+      .querySelector(`[data-sort="${key}"]`)
+      .focus({ preventScroll: true });
+    return;
+  }
+  if (b.dataset.column) return openFilter(container, b.dataset.column, b);
+  if (b.dataset.remove)
+    return setColumnFilter(container, b.dataset.remove, null);
+  if (b.dataset.detail) return details(b.dataset.detail);
+  if (b.classList.contains("close")) return $("details").close();
+  if (b.dataset.repo) {
+    tableViews.results.filters = {};
+    repoFilter = b.dataset.repo;
+    tab = "all";
+    page = 1;
+    $("query").value = "";
+    $("trigger").value = "";
+    location.hash = "overview";
+    requestAnimationFrame(() => $("watchlist").scrollIntoView());
+    return;
+  }
+  if (b.dataset.tab) {
+    tab = b.dataset.tab;
+    page = 1;
+  } else if (b.id === "clear-repo") {
+    repoFilter = "";
+    page = 1;
+  } else if (b.id === "reset") {
+    tableViews.results.filters = {};
+    repoFilter = "";
+    $("query").value = "";
+    $("trigger").value = "";
+    page = 1;
+  } else if (b.id === "prev") page--;
+  else if (b.id === "next") page++;
+  else return;
+  renderList();
+});
+window.addEventListener("hashchange", renderPage);
+$("details").addEventListener("click", (e) => {
+  if (e.target === $("details")) $("details").close();
+});
+prepare();
+renderPage();
+// Reload the local snapshot in open tabs after a nightly collection.
+function reloadAsset(name) {
+  return new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = "data/" + name + ".js?t=" + Date.now();
+    s.onload = s.onerror = () => {
+      s.remove();
+      resolve();
+    };
+    document.head.append(s);
+  });
+}
+async function reload() {
+  await Promise.all([reloadAsset("snapshot"), reloadAsset("status")]);
+  prepare();
+  renderPage();
+}
+setInterval(
+  () => {
+    if (!document.hidden) reload();
+  },
+  5 * 60 * 1000,
+);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) reload();
+});
