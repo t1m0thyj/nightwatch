@@ -75,7 +75,7 @@ const labels = {
   action_required: "Action required",
   stale: "Stale",
   disabled_inactivity: "Disabled for inactivity",
-  none: "No runs",
+  none: "No tracked runs",
   in_progress: "In progress",
   schedule: "Scheduled",
   workflow_dispatch: "Manual",
@@ -892,7 +892,7 @@ function details(id) {
       .join("") +
     "</ul></div>" +
     (!recent.length
-      ? '<p class="subtle">No runs in the last 30 days.</p>'
+      ? '<p class="subtle">No tracked runs in the last 30 days.</p>'
       : "") +
     external(
       workflowLink(f),

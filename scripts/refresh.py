@@ -58,25 +58,35 @@ def track(path, events, seen_on_pr=False, include_workflows=()):
     return bool(set(events) - {'workflow_call'}) and not PR_CHECKS.intersection(events) and not seen_on_pr
 
 
-def recent_runs(repo, workflow_id, cutoff):
+def summarize_runs(runs, cutoff):
+    """Select tracked history and outcomes from newest-first runs."""
     history = []
-    latest = None
-    latest_decisive = None
-    for batch in pages(f'repos/{repo}/actions/workflows/{workflow_id}/runs', 'workflow_runs'):
-        for run in batch:
-            item = {'id': run['id'], 'number': run['run_number'], 'at': run['created_at'],
-                    'event': run['event'], 'result': run['conclusion'] or run['status'],
-                    'url': run['html_url'], 'branch': run.get('head_branch') or '', 'attempt': run.get('run_attempt', 1)}
-            if latest is None:
-                latest = item
-            if latest_decisive is None and item['result'] in FAILURES | {'success'}:
-                latest_decisive = item
-            if item['at'][:10] < cutoff:
-                if latest_decisive:
-                    return history, latest, latest_decisive
-            else:
-                history.append(item)
-    return history, latest, latest_decisive
+    latest = decisive = None
+    for run in runs:
+        in_window = run['at'][:10] >= cutoff
+        if not in_window and decisive is not None:
+            break
+        if run['event'] == 'workflow_dispatch' and run['result'] in FAILURES:
+            continue
+        if latest is None:
+            latest = run
+        if decisive is None and run['result'] in FAILURES | {'success'}:
+            decisive = run
+        if in_window:
+            history.append(run)
+        elif decisive is not None:
+            break
+    return history, latest, decisive
+
+
+def recent_runs(repo, workflow_id, cutoff):
+    def runs():
+        for batch in pages(f'repos/{repo}/actions/workflows/{workflow_id}/runs', 'workflow_runs'):
+            for run in batch:
+                yield {'id': run['id'], 'number': run['run_number'], 'at': run['created_at'],
+                       'event': run['event'], 'result': run['conclusion'] or run['status'],
+                       'url': run['html_url'], 'branch': run.get('head_branch') or '', 'attempt': run.get('run_attempt', 1)}
+    return summarize_runs(runs(), cutoff)
 
 
 def scan(repo, cutoff, include_workflows):
@@ -202,6 +212,12 @@ def refresh():
                 print(f'{name}: {exc}', file=sys.stderr, flush=True)
                 errors.append(name)
                 result = previous.get(name, {'name': name, 'checked': None, 'workflows': [], 'excluded': 0})
+                for workflow in result['workflows']:
+                    # Older snapshots may include manual failures or an outcome outside the history window.
+                    saved = [workflow['latest'], workflow['decisive'], *workflow['runs']]
+                    unique = {run['id']: run for run in saved if run is not None}
+                    runs = sorted(unique.values(), key=lambda run: (run['at'], run['id']), reverse=True)
+                    workflow['runs'], workflow['latest'], workflow['decisive'] = summarize_runs(runs, cutoff)
                 result.update(archived=repo['archived'], private=repo['private'], visibility=repo['visibility'], stale=True)
             output.append(result)
     stamp = utcnow().isoformat()

@@ -58,6 +58,28 @@ class WorkflowScope(unittest.TestCase):
                          [('nightly', 'disabled_inactivity'), ('enabled', 'active')])
         self.assertIsNone(result['workflows'][0]['latest'])
 
+    def test_failed_manual_dispatches_are_skipped_before_selecting_workflow_status(self):
+        def run(i, event, result, at):
+            return dict(id=i, run_number=i, created_at=at, event=event, conclusion=result,
+                        status='completed', html_url='https://github.com/example/repo')
+
+        manual = run(4, 'workflow_dispatch', 'failure', '2026-12-09T03:00:00Z')
+        timeout = run(3, 'workflow_dispatch', 'timed_out', '2026-12-09T02:00:00Z')
+        nightly = run(2, 'schedule', 'failure', '2026-11-28T02:00:00Z')
+        with patch('scripts.refresh.pages', return_value=[[manual, timeout], [nightly]]):
+            history, latest, decisive = recent_runs('example/repo', 1, '2026-12-01')
+        self.assertEqual(history, [])
+        self.assertEqual((latest['id'], decisive['id']), (2, 2))
+
+        passed = run(1, 'workflow_dispatch', 'success', '2026-12-08T02:00:00Z')
+        with patch('scripts.refresh.pages', return_value=[[manual, passed]]):
+            history, latest, decisive = recent_runs('example/repo', 1, '2026-12-01')
+        self.assertEqual([r['id'] for r in history], [1])
+        self.assertEqual((latest['id'], decisive['id']), (1, 1))
+
+        with patch('scripts.refresh.pages', return_value=[[manual]]):
+            self.assertEqual(recent_runs('example/repo', 1, '2026-12-01'), ([], None, None))
+
     def test_skipped_run_does_not_clear_an_older_failure(self):
         def run(i, day, result):
             return dict(id=i, run_number=i, created_at=day+'T02:00:00Z', event='schedule',
