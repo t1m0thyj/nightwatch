@@ -1,0 +1,224 @@
+"""Refresh the local Workflow Watch snapshot from the GitHub CLI's active account."""
+import base64
+import concurrent.futures
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import quote
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / 'data'
+FAILURES = {'failure', 'timed_out', 'startup_failure', 'action_required', 'stale'}
+PR_CHECKS = {'pull_request', 'pull_request_target', 'merge_group'}
+SNAPSHOT_PREFIX = 'window.WORKFLOW_SNAPSHOT='
+
+
+def utcnow():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def api(*args):
+    for attempt in range(3):
+        response = subprocess.run(['gh', 'api', '--hostname', 'github.com', *args], capture_output=True, text=True, timeout=120)
+        if response.returncode == 0:
+            return json.loads(response.stdout)
+        if attempt < 2 and any(code in response.stderr for code in ('HTTP 502', 'HTTP 503', 'HTTP 504', 'connection reset', 'EOF')):
+            time.sleep(2 ** attempt)
+            continue
+        raise RuntimeError(response.stderr.strip()[:400] or 'GitHub request failed')
+
+
+def pages(path, field=None):
+    for page in range(1, sys.maxsize):
+        result = api(f'{path}?per_page=100&page={page}')
+        items = result[field] if field else result
+        yield items
+        if len(items) < 100:
+            return
+
+
+def workflow_events(source):
+    doc = yaml.load(source, Loader=yaml.BaseLoader)
+    events = doc['on']
+    return [events] if isinstance(events, str) else list(events)
+
+
+def track(path, events, seen_on_pr=False, include_workflows=()):
+    if path in include_workflows:
+        return True
+    return bool(set(events) - {'workflow_call'}) and not PR_CHECKS.intersection(events) and not seen_on_pr
+
+
+def recent_runs(repo, workflow_id, cutoff):
+    history = []
+    latest = None
+    latest_decisive = None
+    for batch in pages(f'repos/{repo}/actions/workflows/{workflow_id}/runs', 'workflow_runs'):
+        for run in batch:
+            item = {'id': run['id'], 'number': run['run_number'], 'at': run['created_at'],
+                    'event': run['event'], 'result': run['conclusion'] or run['status'],
+                    'url': run['html_url'], 'branch': run.get('head_branch') or '', 'attempt': run.get('run_attempt', 1)}
+            if latest is None:
+                latest = item
+            if latest_decisive is None and item['result'] in FAILURES | {'success'}:
+                latest_decisive = item
+            if item['at'][:10] < cutoff:
+                if latest_decisive:
+                    return history, latest, latest_decisive
+            else:
+                history.append(item)
+    return history, latest, latest_decisive
+
+
+def scan(repo, cutoff, include_workflows):
+    full_name = repo['full_name']
+    workflows = [w for batch in pages(f'repos/{full_name}/actions/workflows', 'workflows') for w in batch if w['state'] == 'active' and w['path'].startswith('.github/workflows/')]
+    result = {'name': full_name, 'archived': repo['archived'], 'private': repo['private'], 'workflows': [], 'excluded': 0, 'checked': utcnow().isoformat()}
+    if not workflows:
+        return result
+    owner, name = full_name.split('/')
+    query = """
+      query($owner:String!, $name:String!, $expression:String!) {
+        repository(owner:$owner, name:$name) {
+          object(expression:$expression) { ... on Tree { entries { name object { ... on Blob { text } } } } }
+          pullRequests(first:25, orderBy:{field:UPDATED_AT, direction:DESC}) {
+            nodes { commits(last:1) { nodes { commit { checkSuites(first:100) {
+              nodes { workflowRun { event workflow { databaseId } } }
+            } } } } }
+          }
+        }
+      }
+    """
+    metadata = api('graphql', '-f', f'query={query}', '-f', f'owner={owner}', '-f', f'name={name}',
+                   '-f', f'expression={repo["default_branch"]}:.github/workflows')['data']['repository']
+    tree = metadata['object']
+    pr_checks = set()
+    for pr in metadata['pullRequests']['nodes']:
+        for commit in pr['commits']['nodes']:
+            for suite in commit['commit']['checkSuites']['nodes']:
+                run = suite.get('workflowRun')
+                if run and run['event'] in PR_CHECKS | {'push'} and run.get('workflow'):
+                    pr_checks.add(run['workflow']['databaseId'])
+    sources = {e['name']: e['object'].get('text') for e in tree['entries']} if tree else {}
+    for workflow in workflows:
+        path = workflow['path']
+        filename = path.rsplit('/', 1)[-1]
+        if filename not in sources:  # Deleted or branch-only definition.
+            continue
+        source = sources[filename]
+        if source is None:
+            content = api(f'repos/{full_name}/contents/{quote(path)}?ref={quote(repo["default_branch"], safe="")}')
+            source = base64.b64decode(content['content']).decode()
+        events = workflow_events(source)
+        if not track(path, events, workflow['id'] in pr_checks, include_workflows):
+            result['excluded'] += 1
+            continue
+        history, latest, decisive = recent_runs(full_name, workflow['id'], cutoff)
+        result['workflows'].append({'id': workflow['id'], 'name': workflow['name'], 'path': path, 'events': events,
+                                    'url': workflow['html_url'], 'runs': history, 'latest': latest, 'decisive': decisive})
+    return result
+
+
+def write_script(filename, prefix, value):
+    with tempfile.NamedTemporaryFile(mode='w', dir=DATA, delete=False) as handle:
+        handle.write(prefix + json.dumps(value, separators=(',', ':')) + ';\n')
+        temporary = handle.name
+    os.replace(temporary, DATA / filename)
+
+
+def settings():
+    local_file = DATA / 'settings.json'
+    local = json.loads(local_file.read_text()) if local_file.exists() else {}
+    team = os.environ.get('NIGHTWATCH_TEAM', local.get('team', '')).strip()
+    if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_-]+', team):
+        raise ValueError('Set NIGHTWATCH_TEAM to organization/team-slug.')
+    paths = os.environ.get('NIGHTWATCH_INCLUDE_WORKFLOWS')
+    return {
+        'team': team,
+        'include_workflows': set(paths.split() if paths is not None else local.get('include_workflows', [])),
+        'schedule': os.environ.get('NIGHTWATCH_SCHEDULE', local.get('schedule', '')),
+    }
+
+
+def discover(team, public_only, inventory):
+    org, slug = team.split('/')
+    if inventory:
+        configured = json.loads(inventory)
+        if not public_only or configured['team'] != team:
+            raise ValueError('The configured public repository inventory does not match the requested team.')
+        repos = []
+        for name in sorted(set(configured['repositories'])):
+            if not re.fullmatch(re.escape(org) + r'/[A-Za-z0-9_.-]+', name) or name.split('/')[1] in {'.', '..'}:
+                raise ValueError('Invalid repository name in inventory.')
+            try:
+                repo = api(f'repos/{name}')
+            except RuntimeError as exc:
+                if 'HTTP 404' in str(exc):
+                    continue  # Removed or no longer publicly accessible.
+                raise
+            if repo['full_name'].lower().startswith(org.lower() + '/'):
+                repos.append(repo)
+    else:
+        repos = [r for batch in pages(f'orgs/{org}/teams/{slug}/repos') for r in batch]
+    if public_only:
+        repos = [r for r in repos if r.get('visibility') == 'public' and r.get('private') is False]
+    return repos
+
+
+def refresh():
+    started = utcnow()
+    cutoff = (started.date() - dt.timedelta(days=29)).isoformat()
+    config = settings()
+    public_only = os.environ.get('NIGHTWATCH_PUBLIC_ONLY') == 'true'
+    inventory = os.environ.get('NIGHTWATCH_INVENTORY', '')
+    repos = discover(config['team'], public_only, inventory)
+    previous = {}
+    snapshot = DATA / 'snapshot.js'
+    if snapshot.exists() and not public_only:
+        old = json.loads(snapshot.read_text()[len(SNAPSHOT_PREFIX):].strip().rstrip(';'))
+        previous = {r['name']: r for r in old['repos']}
+    output = []
+    errors = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        tasks = {pool.submit(scan, r, cutoff, config['include_workflows']): r for r in repos}
+        for task in concurrent.futures.as_completed(tasks):
+            repo = tasks[task]
+            name = repo['full_name']
+            try:
+                result = task.result()
+            except Exception as exc:
+                print(f'{name}: {exc}', file=sys.stderr, flush=True)
+                errors.append(name)
+                result = previous.get(name, {'name': name, 'checked': None, 'workflows': [], 'excluded': 0})
+                result.update(archived=repo['archived'], private=repo['private'], stale=True)
+            output.append(result)
+    stamp = utcnow().isoformat()
+    write_script('snapshot.js', SNAPSHOT_PREFIX, {'updated': stamp, 'from': cutoff, 'team': config['team'],
+                  'schedule': config['schedule'], 'inventorySource': 'configured' if inventory else 'team',
+                  'repos': sorted(output, key=lambda r: r['name'])})
+    write_script('status.js', 'window.WORKFLOW_STATUS=', {'at': stamp, 'partial': len(errors)})
+    print(f'{stamp} | {len(repos)} repositories | {sum(len(r["workflows"]) for r in output)} workflows | {len(errors)} collection errors', flush=True)
+    return bool(errors)
+
+
+if __name__ == '__main__':
+    DATA.mkdir(exist_ok=True)
+    with (DATA / 'refresh.lock').open('w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('A refresh is already running.')
+        try:
+            sys.exit(int(refresh()))
+        except Exception as exc:
+            write_script('status.js', 'window.WORKFLOW_STATUS=', {'at': utcnow().isoformat(), 'failed': True})
+            sys.exit(f'Refresh failed: {exc}')

@@ -1,0 +1,81 @@
+name: Nightly workflow dashboard
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      team:
+        description: Organization/team-slug (defaults to NIGHTWATCH_TEAM)
+        type: string
+      include_workflows:
+        description: Additional workflow paths to include, separated by spaces
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: nightwatch-pages
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Collect public workflow results
+        env:
+          GH_TOKEN: ${{ secrets.TEAM_READ_TOKEN || github.token }}
+          HAS_TEAM_TOKEN: ${{ secrets.TEAM_READ_TOKEN != '' }}
+          NIGHTWATCH_TEAM: ${{ inputs.team || vars.NIGHTWATCH_TEAM }}
+          NIGHTWATCH_INCLUDE_WORKFLOWS: ${{ format('{0} {1}', vars.NIGHTWATCH_INCLUDE_WORKFLOWS, inputs.include_workflows) }}
+          NIGHTWATCH_INVENTORY: ${{ vars.NIGHTWATCH_INVENTORY }}
+          NIGHTWATCH_PUBLIC_ONLY: 'true'
+          NIGHTWATCH_SCHEDULE: '07:17 UTC'
+        run: |
+          if [[ "$HAS_TEAM_TOKEN" == true ]]; then unset NIGHTWATCH_INVENTORY; fi
+          python scripts/refresh.py
+      - name: Stage the public site
+        run: |
+          mkdir -p _site/data
+          cp index.html _site/
+          cp -R assets _site/
+          cp data/snapshot.js data/status.js _site/data/
+          touch _site/.nojekyll
+      - name: Update gh-pages
+        run: |
+          dest="$RUNNER_TEMP/nightwatch-pages"
+          if git ls-remote --exit-code --heads origin refs/heads/gh-pages > /dev/null; then
+            git fetch --depth=1 origin refs/heads/gh-pages
+            git worktree add --detach "$dest" FETCH_HEAD
+          else
+            git worktree add --orphan -b gh-pages "$dest"
+          fi
+          rsync -a --delete --exclude=.git _site/ "$dest/"
+          git -C "$dest" add --all
+          git -C "$dest" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Refresh public dashboard for $(date -u +%F)"
+          git -C "$dest" push origin HEAD:refs/heads/gh-pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Deploy the refreshed site
+        id: publish
+        uses: actions/deploy-pages@v4
