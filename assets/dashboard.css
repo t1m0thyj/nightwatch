@@ -578,6 +578,10 @@ a.table-name:hover,
   border-radius: 50%;
   background: currentColor;
 }
+.pill.amber {
+  background: #fff0d3;
+  color: #89500a;
+}
 .neutral {
   background: #edf1f4;
   color: #556776;

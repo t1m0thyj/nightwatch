@@ -74,6 +74,7 @@ const labels = {
   timed_out: "Timed out",
   action_required: "Action required",
   stale: "Stale",
+  disabled_inactivity: "Disabled for inactivity",
   none: "No runs",
   in_progress: "In progress",
   schedule: "Scheduled",
@@ -114,10 +115,20 @@ function when(at) {
         "</time>"
     : "—";
 }
+const inactiveSchedule = (workflow) => workflow.state === "disabled_inactivity";
+const needsAttention = (workflow) =>
+  inactiveSchedule(workflow) || failed.has((workflow.decisive || workflow.latest)?.result);
+const workflowStatus = (workflow) =>
+  inactiveSchedule(workflow) ? workflow.state : (workflow.outcome?.result || "none");
+function workflowLink(flow) {
+  return inactiveSchedule(flow)
+    ? "https://github.com/" + flow.repo.name + "/actions/workflows/" + encodeURIComponent(flow.path.split("/").pop())
+    : flow.url;
+}
 function pill(result) {
   return (
     '<span class="pill ' +
-    (failed.has(result) ? "red" : result === "success" ? "green" : "neutral") +
+    (result === "disabled_inactivity" ? "amber" : failed.has(result) ? "red" : result === "success" ? "green" : "neutral") +
     '">' +
     esc(label(result)) +
     "</span>"
@@ -158,7 +169,7 @@ function prepare() {
     )
     .sort((a, b) => b.run.at.localeCompare(a.run.at));
   failures = runs.filter((x) => failed.has(x.run.result));
-  attention = flows.filter((f) => failed.has(f.outcome?.result));
+  attention = flows.filter(needsAttention);
   const previous = $("trigger").value;
   $("trigger").innerHTML =
     '<option value="">All triggers</option>' +
@@ -171,7 +182,7 @@ function prepare() {
   $("trigger").value = previous;
 }
 function renderSummary() {
-  const affected = new Set(attention.map((f) => f.repo.name)).size;
+  const disabled = attention.filter(inactiveSchedule).length;
   const decided = runs.filter(
     (x) => failed.has(x.run.result) || x.run.result === "success",
   );
@@ -184,12 +195,9 @@ function renderSummary() {
     [
       "alert",
       "red",
-      "Failing workflows",
+      "Needs attention",
       format(attention.length),
-      "Across " +
-        format(affected) +
-        " " +
-        (affected === 1 ? "repository" : "repositories"),
+      format(attention.length - disabled) + " failing · " + format(disabled) + " disabled for inactivity",
     ],
     [
       "workflow",
@@ -232,7 +240,7 @@ function renderSummary() {
   const newest =
     failures[0] ||
     attention
-      .filter((f) => f.outcome)
+      .filter((f) => failed.has(f.outcome?.result))
       .map((flow) => ({ flow, run: flow.outcome }))
       .sort((a, b) => b.run.at.localeCompare(a.run.at))[0];
   $("spotlight").innerHTML =
@@ -350,8 +358,13 @@ function renderChart() {
       .join("") +
     "</div>";
 }
-function presentRow({ flow: f, run: r }) {
-  const event = r?.event || f.events[0] || "none";
+function rowEvent(row) {
+  if (row.status === "disabled_inactivity") return "schedule";
+  return row.run?.event || row.flow.events[0] || "none";
+}
+function presentRow(row) {
+  const {flow: f, run: r} = row;
+  const event = rowEvent(row);
   const stale = f.repo.stale
     ? '<span class="row-note subtle warning">Refresh incomplete</span>'
     : "";
@@ -369,7 +382,7 @@ function presentRow({ flow: f, run: r }) {
       "repourl",
     ) +
     "</td><td>" +
-    pill(r?.result || "none") +
+    pill(row.status || r?.result || "none") +
     '</td><td><span class="trigger">' +
     icon(event === "schedule" ? "clock" : "bolt") +
     esc(label(event)) +
@@ -377,7 +390,7 @@ function presentRow({ flow: f, run: r }) {
     when(r?.at) +
     "</td><td>" +
     external(
-      r?.url || f.url,
+      r?.url || workflowLink(f),
       '<span aria-label="Open ' +
         (r ? "run" : "workflow") +
         ' on GitHub">' +
@@ -396,11 +409,11 @@ const workflowColumns = {
   },
   outcome: {
     title: "Outcome",
-    read: (row) => label(row.run?.result || "none"),
+    read: (row) => label(row.status || row.run?.result || "none"),
   },
   trigger: {
     title: "Run trigger",
-    read: (row) => label(row.run?.event || row.flow.events[0] || "none"),
+    read: (row) => label(rowEvent(row)),
   },
   started: { title: "Run started", kind: "date", read: (row) => row.run?.at },
 };
@@ -412,13 +425,11 @@ const inventoryColumns = {
     read: (repo) => (repo.checked ? repo.workflows.length : null),
   },
   failing: {
-    title: "Failing workflows",
+    title: "Needs attention",
     kind: "number",
     read: (repo) =>
       repo.checked
-        ? repo.workflows.filter((w) =>
-            failed.has((w.decisive || w.latest)?.result),
-          ).length
+        ? repo.workflows.filter(needsAttention).length
         : null,
   },
   checked: {
@@ -661,13 +672,15 @@ function renderList() {
     (f) => match(f) && (!event || f.events.includes(event)),
   );
   const view = tableViews.results;
-  const current = filtered.map((flow) => ({ flow, run: flow.outcome }));
+  const current = filtered.map((flow) => ({
+    flow, run: inactiveSchedule(flow) ? null : flow.outcome, status: workflowStatus(flow),
+  }));
   const history = failures.filter(
     (x) => match(x.flow) && (!event || x.run.event === event),
   );
   const base = {
     all: current,
-    attention: current.filter((x) => failed.has(x.run?.result)),
+    attention: current.filter((x) => needsAttention(x.flow)),
     history,
   };
   view.sourceRows = base[tab];
@@ -695,8 +708,8 @@ function renderList() {
     tab === "history"
       ? "Failed runs in the last 30 days, including workflows that recovered."
       : tab === "attention"
-        ? "Failures awaiting a successful run."
-        : "Latest pass or failure for each monitored workflow.";
+        ? "Failed workflows and schedules disabled for inactivity."
+        : "Current status of each monitored workflow.";
   $("watch-caption").innerHTML =
     copy +
     (repoFilter
@@ -877,12 +890,15 @@ function details(id) {
     '</h2></div><button class="close" aria-label="Close details">' +
     icon("x") +
     '</button></div><div class="detail-meta">' +
-    pill(f.outcome?.result || "none") +
+    pill(workflowStatus(f)) +
     '<span class="subtle">' +
     esc(f.events.map(label).join(" · ")) +
     '</span></div><p class="subtle">' +
-    esc(f.path) +
-    '</p><h3 style="margin-top:18px">Run history</h3><div class="detail-history"><ul class="history">' +
+    esc(f.path) + "</p>" +
+    (inactiveSchedule(f) && f.latest
+      ? '<p class="subtle">Last run · ' + external(f.latest.url, esc(label(f.latest.result))) + " · " + when(f.latest.at) + "</p>"
+      : "") +
+    '<h3 style="margin-top:18px">Run history</h3><div class="detail-history"><ul class="history">' +
     recent
       .map(
         (r) =>
@@ -901,7 +917,7 @@ function details(id) {
       ? '<p class="subtle">No runs in the last 30 days.</p>'
       : "") +
     external(
-      f.url,
+      workflowLink(f),
       "View workflow on GitHub " + icon("external"),
       "link-action",
     );
