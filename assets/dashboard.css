@@ -646,12 +646,21 @@ a.table-name:hover,
 }
 .pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 12px 24px;
   color: var(--muted);
   font-size: 13px;
+}
+.pagination label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pagination #page-range {
+  margin-left: auto;
 }
 .pagination button,
 .close,
