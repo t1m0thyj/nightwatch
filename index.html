@@ -76,15 +76,14 @@
               <h2>Workflow watchlist</h2>
               <p id="watch-caption">Latest outcomes for monitored workflows.</p>
             </div>
-            <div class="controls">
-              <label class="search"
-                ><span data-icon="search"></span
-                ><input
-                  id="query"
-                  aria-label="Search workflows or repositories"
-                  placeholder="Search workflows…"
-                  type="search" /></label
-              >
+            <div class="search-control">
+              <label class="search">
+                <span data-icon="search"></span>
+                <input id="query" aria-label="Search workflows or repositories"
+                  placeholder="Search workflows or repos…" type="search" autocomplete="off"
+                  role="combobox" aria-autocomplete="list" aria-controls="workflow-suggestions" aria-expanded="false">
+              </label>
+              <ul id="workflow-suggestions" class="suggestions" role="listbox" aria-label="Workflow and repository suggestions" hidden></ul>
             </div>
           </div>
           <div class="tabs" aria-label="Workflow filter" id="tabs"></div>
@@ -97,14 +96,14 @@
             <h2>Team repositories</h2>
             <p id="inventory-count"></p>
           </div>
-          <label class="search"
-            ><span data-icon="search"></span
-            ><input
-              id="repo-query"
-              type="search"
-              placeholder="Search repositories…"
-              aria-label="Search repositories"
-          /></label>
+          <div class="search-control">
+            <label class="search">
+              <span data-icon="search"></span>
+              <input id="repo-query" type="search" placeholder="Search repositories…" aria-label="Search repositories"
+                autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="repo-suggestions" aria-expanded="false">
+            </label>
+            <ul id="repo-suggestions" class="suggestions" role="listbox" aria-label="Repository suggestions" hidden></ul>
+          </div>
         </div>
         <div id="inventory"></div>
       </section>
