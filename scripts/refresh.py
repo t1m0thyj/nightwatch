@@ -81,7 +81,10 @@ def recent_runs(repo, workflow_id, cutoff):
 
 def scan(repo, cutoff, include_workflows):
     full_name = repo['full_name']
-    workflows = [w for batch in pages(f'repos/{full_name}/actions/workflows', 'workflows') for w in batch if w['state'] == 'active' and w['path'].startswith('.github/workflows/')]
+    workflows = [
+        w for batch in pages(f'repos/{full_name}/actions/workflows', 'workflows') for w in batch
+        if w['state'] in {'active', 'disabled_inactivity'} and w['path'].startswith('.github/workflows/')
+    ]
     result = {'name': full_name, 'archived': repo['archived'], 'private': repo['private'], 'workflows': [], 'excluded': 0, 'checked': utcnow().isoformat()}
     if not workflows:
         return result
@@ -119,12 +122,14 @@ def scan(repo, cutoff, include_workflows):
             content = api(f'repos/{full_name}/contents/{quote(path)}?ref={quote(repo["default_branch"], safe="")}')
             source = base64.b64decode(content['content']).decode()
         events = workflow_events(source)
+        if workflow['state'] == 'disabled_inactivity' and 'schedule' not in events:
+            continue
         if not track(path, events, workflow['id'] in pr_checks, include_workflows):
             result['excluded'] += 1
             continue
         history, latest, decisive = recent_runs(full_name, workflow['id'], cutoff)
         result['workflows'].append({'id': workflow['id'], 'name': workflow['name'], 'path': path, 'events': events,
-                                    'url': workflow['html_url'], 'runs': history, 'latest': latest, 'decisive': decisive})
+                                    'state': workflow['state'], 'url': workflow['html_url'], 'runs': history, 'latest': latest, 'decisive': decisive})
     return result
 
 

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from scripts.refresh import discover, recent_runs, track, workflow_events
+from scripts.refresh import discover, recent_runs, scan, track, workflow_events
 
 
 class WorkflowScope(unittest.TestCase):
@@ -23,6 +23,28 @@ class WorkflowScope(unittest.TestCase):
                 {'private': False, 'visibility': 'internal'}, {'private': False}]
         with patch('scripts.refresh.pages', return_value=[rows]):
             self.assertEqual(discover('example/team', True, ''), rows[:1])
+
+    def test_scan_distinguishes_inactivity_from_manual_disablement_and_run_results(self):
+        cases = [
+            ('nightly', 'disabled_inactivity', '[schedule, workflow_dispatch]'),
+            ('manual', 'disabled_manually', 'schedule'),
+            ('removed-schedule', 'disabled_inactivity', 'push'),
+            ('pr-check', 'disabled_inactivity', '[schedule, pull_request]'),
+            ('enabled', 'active', 'schedule'),
+        ]
+        workflows, entries = [], []
+        for i, (name, state, triggers) in enumerate(cases):
+            workflows.append(dict(id=i, name=name, state=state, path=f'.github/workflows/{name}.yml',
+                                  html_url=f'https://github.com/example/repo/actions/workflows/{name}.yml'))
+            entries.append({'name': name + '.yml', 'object': {'text': 'on: ' + triggers}})
+        repo = dict(full_name='example/repo', private=False, archived=False, default_branch='main')
+        metadata = {'data': {'repository': {'object': {'entries': entries}, 'pullRequests': {'nodes': []}}}}
+        with patch('scripts.refresh.pages', return_value=[workflows]), patch('scripts.refresh.api', return_value=metadata), \
+                patch('scripts.refresh.recent_runs', return_value=([], None, None)):
+            result = scan(repo, '2026-12-01', set())
+        self.assertEqual([(w['name'], w['state']) for w in result['workflows']],
+                         [('nightly', 'disabled_inactivity'), ('enabled', 'active')])
+        self.assertIsNone(result['workflows'][0]['latest'])
 
     def test_skipped_run_does_not_clear_an_older_failure(self):
         def run(i, day, result):
