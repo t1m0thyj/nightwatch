@@ -910,11 +910,88 @@ function details(id) {
   $("details").showModal();
 }
 $("period").onchange = renderChart;
-$("query").oninput = () => {
+function attachSearch(input, view, updateResults) {
+  const list = $(input.getAttribute("aria-controls"));
+  let active = -1;
+
+  function close() {
+    active = -1;
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function show() {
+    close();
+    const query = input.value.trim().toLowerCase();
+    if (!query) return;
+    const entries = new Map();
+    function add(name, kind) {
+      const text = name.toLowerCase();
+      const index = text.indexOf(query);
+      if (index < 0) return;
+      const rank = text === query ? 0 : index === 0 ? 1 : /[\s/_.-]/.test(text[index - 1]) ? 2 : 3;
+      entries.set(kind + ":" + name, { name, kind, rank });
+    }
+    for (const row of view.sourceRows || []) {
+      if (!matchesColumns(view, row)) continue;
+      if (row.flow) add(row.flow.name, "Workflow");
+      add(row.flow ? row.flow.repo.name : row.name, "Repository");
+    }
+    const choices = [...entries.values()]
+      .sort((a, b) => a.rank - b.rank || collator.compare(a.name, b.name))
+      .slice(0, 8);
+    if (!choices.length) return;
+    list.innerHTML = choices.map(({ name, kind }, i) =>
+      `<li role="option" aria-selected="false" id="${list.id}-${i}" data-value="${esc(name)}"><span>${esc(name)}</span><small>${kind}</small></li>`
+    ).join("");
+    list.hidden = false;
+    list.scrollTop = 0;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  function select(option) {
+    input.value = option.dataset.value;
+    updateResults();
+    close();
+  }
+
+  input.addEventListener("input", () => { updateResults(); show(); });
+  input.addEventListener("focus", show);
+  input.addEventListener("blur", close);
+  input.addEventListener("keydown", e => {
+    if (e.isComposing) return;
+    if (e.key === "Escape" && !list.hidden) {
+      e.preventDefault();
+      close();
+    } else if (e.key === "Enter" && !list.hidden && active >= 0) {
+      e.preventDefault();
+      select(list.children[active]);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (list.hidden) show();
+      if (list.hidden) return;
+      e.preventDefault();
+      const options = list.children;
+      if (active >= 0) options[active].setAttribute("aria-selected", "false");
+      active = e.key === "ArrowDown" ? (active + 1) % options.length
+        : (active <= 0 ? options.length - 1 : active - 1);
+      const option = options[active];
+      option.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({block: "nearest"});
+    }
+  });
+  list.addEventListener("mousedown", e => e.preventDefault());
+  list.addEventListener("click", e => {
+    const option = e.target.closest('[role="option"]');
+    if (option) select(option);
+  });
+}
+attachSearch($("query"), tableViews.results, () => {
   page = 1;
   renderList();
-};
-$("repo-query").oninput = inventory;
+});
+attachSearch($("repo-query"), tableViews.inventory, inventory);
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
