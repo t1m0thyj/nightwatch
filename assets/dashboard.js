@@ -225,6 +225,16 @@ themeToggle.addEventListener("click", () => {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
   if (!savedTheme()) showTheme(e.matches ? "dark" : "light");
 });
+// Link the refresh badge to the workflow that publishes the site, when deployed by one.
+const refreshWorkflow =
+  document.querySelector('meta[name="nightwatch-workflow"]')?.content || "";
+if (href(refreshWorkflow) !== "#") {
+  const link = $("refresh-link");
+  link.href = refreshWorkflow;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.title = "Open the refresh workflow on GitHub";
+}
 const pageSize = $("page-size");
 const pageSizeKey = "nightwatch.rowsPerPage";
 try {
