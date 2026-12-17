@@ -220,7 +220,7 @@ h1 {
   text-align: right;
   flex: none;
 }
-.refresh div {
+.refresh-badge {
   border: 1px solid var(--line);
   background: var(--surface);
   display: inline-flex;
@@ -233,6 +233,15 @@ h1 {
 .refresh .icon {
   width: 16px;
   color: var(--muted);
+}
+.refresh-badge[href] {
+  transition: background-color 0.15s var(--ease);
+}
+.refresh-badge[href]:hover {
+  background: var(--hover);
+}
+.refresh-badge:not([href]) .refresh-external {
+  display: none;
 }
 .refresh b {
   font-weight: 500;
@@ -923,7 +932,7 @@ dialog::backdrop {
     margin: 0;
     font-size: 11px;
   }
-  .refresh div {
+  .refresh-badge {
     padding: 4px 8px;
     font-size: 12px;
   }
