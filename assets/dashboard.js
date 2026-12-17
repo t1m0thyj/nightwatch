@@ -329,37 +329,6 @@ function renderSummary() {
         "</div></div>",
     )
     .join("");
-  const newest =
-    failures[0] ||
-    attention
-      .filter((f) => failed.has(f.outcome?.result))
-      .map((flow) => ({ flow, run: flow.outcome }))
-      .sort((a, b) => b.run.at.localeCompare(a.run.at))[0];
-  $("spotlight").innerHTML =
-    '<div class="spot-top"><span class="spot-icon ' +
-    (newest ? "red" : "green") +
-    '">' +
-    icon(newest ? "alert" : "check") +
-    "</span>Latest failed run</div>" +
-    (newest
-      ? "<div><h3>" +
-        esc(newest.flow.name) +
-        '</h3><div class="spot-meta">' +
-        icon("repo") +
-        esc(newest.flow.repo.name) +
-        "</div>" +
-        pill(newest.run.result) +
-        '</div><div class="spot-bottom">' +
-        when(newest.run.at) +
-        external(
-          newest.run.url,
-          "Open run " + icon("external"),
-          "link-action",
-        ) +
-        "</div>"
-      : "<h3>" +
-        (snapshot ? "No failures recorded" : "Awaiting first refresh") +
-        '</h3><span class="time">Last 30 days</span>');
   renderChart();
 }
 function renderChart() {

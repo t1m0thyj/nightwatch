@@ -184,7 +184,7 @@ main {
   background: rgba(255, 255, 255, 0.08);
 }
 .hero {
-  padding: 32px 0 24px;
+  padding: 24px 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -260,7 +260,7 @@ h1 {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 .metric,
@@ -281,19 +281,12 @@ h1 {
   font-weight: 400;
   color: var(--muted);
 }
-.metric-icon,
-.spot-icon {
+.metric-icon {
   width: 16px;
   height: 16px;
   display: grid;
   place-items: center;
   color: var(--faint);
-}
-.spot-icon.red {
-  color: var(--red);
-}
-.spot-icon.green {
-  color: var(--accent);
 }
 .metric-value {
   font-variant-numeric: tabular-nums;
@@ -312,7 +305,7 @@ h1 {
 }
 .panels {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 16px;
   margin: 16px 0;
 }
@@ -323,8 +316,7 @@ h1 {
   justify-content: space-between;
   gap: 16px;
 }
-.activity,
-.spotlight {
+.activity {
   padding: 24px;
 }
 h2 {
@@ -447,30 +439,11 @@ select {
 .bar-day:focus .chart-tip {
   display: block;
 }
-.spotlight {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-direction: column;
-  gap: 16px;
-}
-.spot-top,
 .spot-meta,
 .link-action {
   display: flex;
   align-items: center;
   gap: 7px;
-}
-.spot-top {
-  font-size: 13px;
-  font-weight: 500;
-}
-.spotlight h3 {
-  font-size: 22px;
-  letter-spacing: -0.3px;
-  font-weight: 500;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
 }
 .spot-meta,
 .mono {
@@ -483,15 +456,6 @@ select {
 }
 .spot-meta .icon {
   width: 16px;
-}
-.spot-bottom {
-  width: 100%;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
 }
 .link-action {
   font-size: 13px;
@@ -880,9 +844,6 @@ dialog::backdrop {
   max-height: 40vh;
   overflow: auto;
 }
-.spotlight .pill {
-  margin-top: 4px;
-}
 @media (min-width: 1500px) {
   .topwrap,
   main {
@@ -894,6 +855,7 @@ dialog::backdrop {
     gap: 24px;
   }
   .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
   }
   .metric {
@@ -903,7 +865,7 @@ dialog::backdrop {
     font-size: 13px;
   }
   .panels {
-    grid-template-columns: 1.5fr 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .list-head {
     align-items: flex-start;
@@ -977,15 +939,8 @@ dialog::backdrop {
   .panels {
     grid-template-columns: 1fr;
   }
-  .activity,
-  .spotlight {
+  .activity {
     padding: 16px;
-  }
-  .spotlight {
-    gap: 8px;
-  }
-  .spotlight h3 {
-    font-size: 20px;
   }
   .list-head {
     flex-direction: column;
