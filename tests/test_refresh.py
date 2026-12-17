@@ -9,12 +9,17 @@ class WorkflowScope(unittest.TestCase):
     def test_mixed_workflows_query_only_background_events(self):
         for source in ['on: [pull_request, schedule]', "on:\n  pull_request:\n  schedule:\n    - cron: '0 3 * * *'"]:
             self.assertEqual(run_queries(workflow_triggers(source)), ['?event=schedule'])
-        self.assertEqual(run_queries(workflow_triggers("on:\n  push:\n    tags: ['v*']\n  pull_request_target:")),
-                         ['?event=pull_request_target', '?event=push'])
+        self.assertEqual(run_queries(workflow_triggers("on:\n  push:\n    tags: ['v*']\n  release:")),
+                         ['?event=push', '?event=release'])
 
     def test_pr_only_and_reusable_workflows_have_no_queries(self):
-        for source in ['on: pull_request', 'on: [pull_request, merge_group]', 'on: workflow_call']:
+        for source in ['on: pull_request', 'on: [pull_request, merge_group]', 'on: pull_request_target', 'on: workflow_call']:
             self.assertEqual(run_queries(workflow_triggers(source)), [])
+
+    def test_push_runs_are_skipped_when_the_workflow_also_runs_as_a_pr_check(self):
+        for pr_event in ['pull_request', 'pull_request_target', 'merge_group']:
+            self.assertEqual(run_queries(workflow_triggers(f'on: [push, {pr_event}]')), [])
+            self.assertEqual(run_queries(workflow_triggers(f'on: [push, {pr_event}, schedule]')), ['?event=schedule'])
 
     def test_runs_from_pr_events_and_feature_branches_are_not_counted(self):
         def run(i, event, branch):
@@ -83,7 +88,7 @@ class WorkflowScope(unittest.TestCase):
             if '/branches?protected=true' in path:
                 return [[{'name': 'main'}, {'name': 'v3.x/master'}]]
             return [runs] if '/runs?event=push' in path else [[workflow]]
-        entries = [{'name': 'ci.yml', 'object': {'text': 'on: [push, pull_request]'}}]
+        entries = [{'name': 'ci.yml', 'object': {'text': 'on: push'}}]
         metadata = {'data': {'repository': {'object': {'entries': entries}, 'refs': {'nodes': [{'name': 'v1.0.0'}]}}}}
         repo = dict(full_name='example/repo', private=False, archived=False, visibility='public', default_branch='main')
         with patch('scripts.refresh.pages', side_effect=fake_pages), patch('scripts.refresh.api', return_value=metadata):

@@ -25,10 +25,10 @@ Both local and hosted refreshes scan only public, unarchived repositories. Each 
 
 **Needs attention** shows workflows whose latest decisive run failed and scheduled workflows GitHub marks `disabled_inactivity`. Filter the Outcome column by **Disabled for inactivity** to find stopped schedules, even if their last run passed or they have no runs. The flag clears on the next refresh after GitHub reports the workflow active. Nightwatch skips failures triggered by manual dispatch (`workflow_dispatch`) when selecting workflow status, reporting run history, and calculating the pass rate. A failed manual run leaves the previous tracked outcome in place. Timeouts, startup failures, stale runs and action-required results count as failures. Later successes clear them. **Failed runs** includes recovered workflows over the last 30 UTC calendar days. Run dates use the start time, and GitHub supplies the current attempt for each run.
 
-The collector reads active and inactivity-disabled workflow definitions on each repository’s default branch and filters their runs by trigger, so mixed workflows count only their background runs:
+The collector reads active and inactivity-disabled workflow definitions on each repository’s default branch and filters their runs by trigger. It tracks only runs that never show up as PR checks, so mixed workflows count only their background runs:
 
-- **Counted:** scheduled, manual, issue, release, `workflow_run`, `pull_request_target` and other events that run the default branch’s workflow code, plus pushes to the default branch, protected branches (such as release and LTS lines) and the repository’s 100 most recent tags.
-- **Ignored:** `pull_request`, PR review, and `merge_group` runs, which test contributor code, and pushes to unprotected branches.
+- **Counted:** scheduled, manual, issue, release, `workflow_run` and other events that run the default branch’s workflow code. Push runs count only for workflows with no PR trigger, such as deploy-on-merge or publish-on-tag workflows, and only for pushes to the default branch, protected branches (such as release and LTS lines) and the repository’s 100 most recent tags.
+- **Ignored:** `pull_request`, `pull_request_target`, PR review and `merge_group` runs, which already appear as PR checks. Push runs from workflows that also run on pull requests are ignored too, because they repeat checks the PR already ran. Pushes to unprotected branches are always ignored.
 
 Workflows with no counted runs are hidden unless they are scheduled, so PR-only CI stays off the dashboard. Reusable-only workflows are tracked through their callers.
 
