@@ -126,6 +126,49 @@ function workflowLink(flow) {
     ? "https://github.com/" + flow.repo.name + "/actions/workflows/" + encodeURIComponent(flow.path.split("/").pop())
     : flow.url;
 }
+const runKind = (run) =>
+  run.result === "success" ? "passed" : failed.has(run.result) ? "failed" : "other";
+// Failures since the last success. Runs are newest first; `open` means no success in the window.
+function failingStreak(flow) {
+  const last = flow.decisive;
+  if (inactiveSchedule(flow) || !failed.has(last?.result)) return null;
+  const runs = flow.runs.some((r) => r.id === last.id) ? flow.runs : [...flow.runs, last];
+  let count = 0,
+    since = null;
+  for (const run of runs) {
+    if (run.result === "success") return { count, since, open: false };
+    if (failed.has(run.result)) {
+      count++;
+      since = run.at;
+    }
+  }
+  return { count, since, open: true };
+}
+function streakNote(flow) {
+  const streak = failingStreak(flow);
+  if (!streak) return "";
+  const text = streak.open
+    ? format(streak.count) + "+ failed runs · over 30 days"
+    : format(streak.count) + " failed run" + (streak.count === 1 ? "" : "s") + " since " +
+      date(streak.since, { month: "short", day: "numeric" });
+  return '<span class="streak" title="Failing since ' + esc(absTime(streak.since)) + '">' + esc(text) + "</span>";
+}
+// The last few tracked runs, oldest to newest.
+function runStrip(flow, limit = 10) {
+  const recent = flow.runs.slice(0, limit).reverse();
+  if (!recent.length) return "";
+  const count = (kind) => recent.filter((r) => runKind(r) === kind).length;
+  const summary =
+    "Last " + recent.length + " run" + (recent.length === 1 ? "" : "s") + ": " +
+    count("passed") + " passed, " + count("failed") + " failed, " + count("other") + " other";
+  return (
+    '<span class="run-strip" role="img" aria-label="' + esc(summary) + '">' +
+    recent
+      .map((r) => '<i class="' + runKind(r) + '" title="' + esc(label(r.result) + " · " + absTime(r.at)) + '"></i>')
+      .join("") +
+    "</span>"
+  );
+}
 function pill(result) {
   return (
     '<span class="pill ' +
@@ -423,8 +466,12 @@ function presentRow(row) {
       esc(f.repo.name.split("/")[1]),
       "repourl",
     ) +
-    "</td><td>" +
+    '</td><td><div class="outcome">' +
     pill(row.status || r?.result || "none") +
+    // History rows are single runs; the workflow's trend belongs to the status tabs.
+    (row.status ? runStrip(f) : "") +
+    "</div>" +
+    (row.status ? streakNote(f) : "") +
     '</td><td><span class="trigger">' +
     icon(event === "schedule" ? "clock" : "bolt") +
     esc(label(event)) +
@@ -869,6 +916,10 @@ function renderPage() {
     const [org, slug] = team.split("/").map(encodeURIComponent);
     $("team-link").href = `https://github.com/orgs/${org}/teams/${slug}`;
   }
+  // Show the attention count in the tab title so pinned tabs surface problems.
+  document.title =
+    (attention.length ? "(" + format(attention.length) + ") " : "") +
+    "Nightwatch · Workflow dashboard";
   $("schedule").textContent = snapshot?.schedule || "";
   $("updated").textContent = snapshot
     ? "Updated " + absTime(snapshot.updated)
@@ -914,6 +965,7 @@ function details(id) {
     icon("x") +
     '</button></div><div class="detail-meta">' +
     pill(workflowStatus(f)) +
+    streakNote(f) +
     '<span class="subtle">' +
     esc(f.events.map(label).join(" · ")) +
     '</span></div><p class="subtle">' +
