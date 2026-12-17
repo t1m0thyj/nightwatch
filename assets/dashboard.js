@@ -144,14 +144,17 @@ function failingStreak(flow) {
   }
   return { count, since, open: true };
 }
-function streakNote(flow) {
+function streakText(flow) {
   const streak = failingStreak(flow);
   if (!streak) return "";
-  const text = streak.open
+  return streak.open
     ? format(streak.count) + "+ failed runs · over 30 days"
     : format(streak.count) + " failed run" + (streak.count === 1 ? "" : "s") + " since " +
       date(streak.since, { month: "short", day: "numeric" });
-  return '<span class="streak" title="Failing since ' + esc(absTime(streak.since)) + '">' + esc(text) + "</span>";
+}
+function streakNote(flow) {
+  const text = streakText(flow);
+  return text ? '<span class="streak">' + esc(text) + "</span>" : "";
 }
 // The last few tracked runs, oldest to newest.
 function runStrip(flow, limit = 10) {
@@ -169,12 +172,16 @@ function runStrip(flow, limit = 10) {
     "</span>"
   );
 }
-function pill(result) {
+// `note` shows as a hover tooltip and is read after the label by screen readers.
+function pill(result, note = "") {
   return (
     '<span class="pill ' +
     (result === "disabled_inactivity" ? "amber" : failed.has(result) ? "red" : result === "success" ? "green" : "neutral") +
-    '">' +
+    '"' +
+    (note ? ' title="' + esc(note) + '"' : "") +
+    ">" +
     esc(label(result)) +
+    (note ? '<span class="sr-only">, ' + esc(note) + "</span>" : "") +
     "</span>"
   );
 }
@@ -467,11 +474,10 @@ function presentRow(row) {
       "repourl",
     ) +
     '</td><td><div class="outcome">' +
-    pill(row.status || r?.result || "none") +
     // History rows are single runs; the workflow's trend belongs to the status tabs.
+    pill(row.status || r?.result || "none", row.status ? streakText(f) : "") +
     (row.status ? runStrip(f) : "") +
     "</div>" +
-    (row.status ? streakNote(f) : "") +
     '</td><td><span class="trigger">' +
     icon(event === "schedule" ? "clock" : "bolt") +
     esc(label(event)) +

@@ -700,15 +700,21 @@ a.table-name:hover,
   height: 14px;
   border-radius: 1.5px;
 }
+.pill[title] {
+  cursor: help;
+}
 .streak {
-  display: block;
-  margin-top: 5px;
   font-size: 12px;
   color: var(--red-ink);
   white-space: nowrap;
 }
-.detail-meta .streak {
-  margin-top: 0;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .trigger {
   font-size: 12px;
