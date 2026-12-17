@@ -10,6 +10,7 @@ const icons = {
   external:
     '<path d="M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>',
   moon: '<path d="M20.5 14A9 9 0 0 1 10 3a9 9 0 1 0 10.5 11Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
   alert:
     '<path d="m10.3 4-8 14a1.7 1.7 0 0 0 1.5 2.5h16.4a1.7 1.7 0 0 0 1.5-2.5l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/>',
@@ -143,6 +144,37 @@ let snapshot,
 let tab = "attention",
   page = 1,
   repoFilter = "";
+const themeToggle = $("theme-toggle");
+const themeKey = "nightwatch.theme";
+function savedTheme() {
+  try {
+    return localStorage.getItem(themeKey);
+  } catch {
+    return null;
+  }
+}
+function showTheme(theme) {
+  const next = theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  themeToggle.innerHTML = icon(next === "dark" ? "moon" : "sun");
+  themeToggle.title = "Switch to " + next + " theme";
+  themeToggle.setAttribute("aria-label", themeToggle.title);
+}
+showTheme(document.documentElement.dataset.theme);
+themeToggle.addEventListener("click", () => {
+  const theme =
+    document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try {
+    localStorage.setItem(themeKey, theme);
+  } catch {
+    // The selection still applies for this session.
+  }
+  showTheme(theme);
+});
+// Follow the system setting until the user selects a theme.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+  if (!savedTheme()) showTheme(e.matches ? "dark" : "light");
+});
 const pageSize = $("page-size");
 const pageSizeKey = "nightwatch.rowsPerPage";
 try {

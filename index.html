@@ -7,6 +7,18 @@
     <title>Nightwatch · Workflow dashboard</title>
     <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="assets/dashboard.css" />
+    <script>
+      // Set the theme before the first paint. A saved choice overrides the system setting.
+      (function () {
+        var theme;
+        try {
+          theme = localStorage.getItem("nightwatch.theme");
+        } catch (e) {}
+        if (theme !== "light" && theme !== "dark")
+          theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
   <body>
     <header class="topbar">
@@ -26,6 +38,7 @@
           ><span data-icon="github"></span><span>Team on GitHub</span
           ><span data-icon="external"></span
         ></a>
+        <button class="theme-toggle" id="theme-toggle" type="button"></button>
       </div>
     </header>
     <main>
