@@ -3,6 +3,7 @@ import base64
 import concurrent.futures
 import datetime as dt
 import fcntl
+import heapq
 import json
 import os
 import re
@@ -18,7 +19,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
 FAILURES = {'failure', 'timed_out', 'startup_failure', 'action_required', 'stale'}
-PR_CHECKS = {'pull_request', 'pull_request_target', 'merge_group'}
+# Runs from these events test contributor code or are reusable calls, not default-branch health.
+SKIPPED_EVENTS = {'pull_request', 'pull_request_review', 'pull_request_review_comment', 'merge_group', 'workflow_call'}
 SNAPSHOT_PREFIX = 'window.WORKFLOW_SNAPSHOT='
 
 
@@ -38,24 +40,30 @@ def api(*args):
 
 
 def pages(path, field=None):
+    separator = '&' if '?' in path else '?'
     for page in range(1, sys.maxsize):
-        result = api(f'{path}?per_page=100&page={page}')
+        result = api(f'{path}{separator}per_page=100&page={page}')
         items = result[field] if field else result
         yield items
         if len(items) < 100:
             return
 
 
+def workflow_triggers(source):
+    """Map each trigger event to its configuration ('' when it has none)."""
+    events = yaml.load(source, Loader=yaml.BaseLoader)['on']
+    if isinstance(events, str):
+        return {events: ''}
+    return dict(events) if isinstance(events, dict) else dict.fromkeys(events, '')
+
+
 def workflow_events(source):
-    doc = yaml.load(source, Loader=yaml.BaseLoader)
-    events = doc['on']
-    return [events] if isinstance(events, str) else list(events)
+    return list(workflow_triggers(source))
 
 
-def track(path, events, seen_on_pr=False, include_workflows=()):
-    if path in include_workflows:
-        return True
-    return bool(set(events) - {'workflow_call'}) and not PR_CHECKS.intersection(events) and not seen_on_pr
+def run_queries(triggers):
+    """Build run-list filters for the events whose runs reflect default-branch health."""
+    return [f'?event={quote(event)}' for event in sorted(set(triggers) - SKIPPED_EVENTS)]
 
 
 def summarize_runs(runs, cutoff):
@@ -79,17 +87,25 @@ def summarize_runs(runs, cutoff):
     return history, latest, decisive
 
 
-def recent_runs(repo, workflow_id, cutoff):
-    def runs():
-        for batch in pages(f'repos/{repo}/actions/workflows/{workflow_id}/runs', 'workflow_runs'):
+def recent_runs(repo, workflow_id, cutoff, queries=('',), counted=lambda run: True):
+    def runs(query):
+        for batch in pages(f'repos/{repo}/actions/workflows/{workflow_id}/runs{query}', 'workflow_runs'):
             for run in batch:
                 yield {'id': run['id'], 'number': run['run_number'], 'at': run['created_at'],
                        'event': run['event'], 'result': run['conclusion'] or run['status'],
                        'url': run['html_url'], 'branch': run.get('head_branch') or '', 'attempt': run.get('run_attempt', 1)}
-    return summarize_runs(runs(), cutoff)
+
+    def merged():
+        seen = set()
+        newest_first = heapq.merge(*(runs(q) for q in queries), key=lambda r: (r['at'], r['id']), reverse=True)
+        for run in newest_first:
+            if run['id'] not in seen and run['event'] not in SKIPPED_EVENTS and counted(run):
+                seen.add(run['id'])
+                yield run
+    return summarize_runs(merged(), cutoff)
 
 
-def scan(repo, cutoff, include_workflows):
+def scan(repo, cutoff):
     full_name = repo['full_name']
     workflows = [
         w for batch in pages(f'repos/{full_name}/actions/workflows', 'workflows') for w in batch
@@ -103,24 +119,19 @@ def scan(repo, cutoff, include_workflows):
       query($owner:String!, $name:String!, $expression:String!) {
         repository(owner:$owner, name:$name) {
           object(expression:$expression) { ... on Tree { entries { name object { ... on Blob { text } } } } }
-          pullRequests(first:25, orderBy:{field:UPDATED_AT, direction:DESC}) {
-            nodes { commits(last:1) { nodes { commit { checkSuites(first:100) {
-              nodes { workflowRun { event workflow { databaseId } } }
-            } } } } }
-          }
+          refs(refPrefix:"refs/tags/", first:100, orderBy:{field:TAG_COMMIT_DATE, direction:DESC}) { nodes { name } }
         }
       }
     """
     metadata = api('graphql', '-f', f'query={query}', '-f', f'owner={owner}', '-f', f'name={name}',
                    '-f', f'expression={repo["default_branch"]}:.github/workflows')['data']['repository']
     tree = metadata['object']
-    pr_checks = set()
-    for pr in metadata['pullRequests']['nodes']:
-        for commit in pr['commits']['nodes']:
-            for suite in commit['commit']['checkSuites']['nodes']:
-                run = suite.get('workflowRun')
-                if run and run['event'] in PR_CHECKS | {'push'} and run.get('workflow'):
-                    pr_checks.add(run['workflow']['databaseId'])
+    # Pushes count on the default branch, protected (release) branches and recent tags, not feature branches.
+    refs = {repo['default_branch']} | {ref['name'] for ref in (metadata.get('refs') or {}).get('nodes', [])}
+    refs |= {b['name'] for batch in pages(f'repos/{full_name}/branches?protected=true') for b in batch}
+
+    def counted(run):
+        return run['event'] != 'push' or run['branch'] in refs
     sources = {e['name']: e['object'].get('text') for e in tree['entries']} if tree else {}
     for workflow in workflows:
         path = workflow['path']
@@ -131,13 +142,18 @@ def scan(repo, cutoff, include_workflows):
         if source is None:
             content = api(f'repos/{full_name}/contents/{quote(path)}?ref={quote(repo["default_branch"], safe="")}')
             source = base64.b64decode(content['content']).decode()
-        events = workflow_events(source)
-        if workflow['state'] == 'disabled_inactivity' and 'schedule' not in events:
+        triggers = workflow_triggers(source)
+        if workflow['state'] == 'disabled_inactivity' and 'schedule' not in triggers:
             continue
-        if not track(path, events, workflow['id'] in pr_checks, include_workflows):
+        queries = run_queries(triggers)
+        if not queries:  # PR-only or reusable-only.
             result['excluded'] += 1
             continue
-        history, latest, decisive = recent_runs(full_name, workflow['id'], cutoff)
+        history, latest, decisive = recent_runs(full_name, workflow['id'], cutoff, queries, counted)
+        if latest is None and 'schedule' not in triggers:  # No background runs to report.
+            result['excluded'] += 1
+            continue
+        events = [e for e in triggers if e not in SKIPPED_EVENTS]
         result['workflows'].append({'id': workflow['id'], 'name': workflow['name'], 'path': path, 'events': events,
                                     'state': workflow['state'], 'url': workflow['html_url'], 'runs': history, 'latest': latest, 'decisive': decisive})
     return result
@@ -156,10 +172,8 @@ def settings():
     team = os.environ.get('NIGHTWATCH_TEAM', local.get('team', '')).strip()
     if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_-]+', team):
         raise ValueError('Set NIGHTWATCH_TEAM to organization/team-slug.')
-    paths = os.environ.get('NIGHTWATCH_INCLUDE_WORKFLOWS')
     return {
         'team': team,
-        'include_workflows': set(paths.split() if paths is not None else local.get('include_workflows', [])),
         'schedule': os.environ.get('NIGHTWATCH_SCHEDULE', local.get('schedule', '')),
     }
 
@@ -202,7 +216,7 @@ def refresh():
     output = []
     errors = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        tasks = {pool.submit(scan, r, cutoff, config['include_workflows']): r for r in repos}
+        tasks = {pool.submit(scan, r, cutoff): r for r in repos}
         for task in concurrent.futures.as_completed(tasks):
             repo = tasks[task]
             name = repo['full_name']

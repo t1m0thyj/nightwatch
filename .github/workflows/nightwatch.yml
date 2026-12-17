@@ -3,13 +3,12 @@ name: Nightly workflow dashboard
 on:
   schedule:
     - cron: '17 7 * * *'
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       team:
         description: Organization/team-slug (defaults to NIGHTWATCH_TEAM)
-        type: string
-      include_workflows:
-        description: Additional workflow paths to include, separated by spaces
         type: string
 
 permissions: {}
@@ -26,20 +25,37 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Reuse published results
+        id: published
+        if: github.event_name == 'push'
+        run: |
+          if git fetch --depth=1 origin refs/heads/gh-pages \
+            && git cat-file -e FETCH_HEAD:data/snapshot.js \
+            && git cat-file -e FETCH_HEAD:data/status.js; then
+            mkdir -p data
+            git show FETCH_HEAD:data/snapshot.js > data/snapshot.js
+            git show FETCH_HEAD:data/status.js > data/status.js
+            echo found=true >> "$GITHUB_OUTPUT"
+          else
+            echo "No published results on gh-pages; collecting fresh results."
+          fi
       - uses: actions/setup-python@v5
+        if: steps.published.outputs.found != 'true'
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt
+      - if: steps.published.outputs.found != 'true'
+        run: python -m pip install -r requirements.txt
       - name: Collect public workflow results
+        if: steps.published.outputs.found != 'true'
         env:
-          GH_TOKEN: ${{ secrets.TEAM_READ_TOKEN || github.token }}
-          HAS_TEAM_TOKEN: ${{ secrets.TEAM_READ_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.TEAM_READ_TOKEN }}
           NIGHTWATCH_TEAM: ${{ inputs.team || vars.NIGHTWATCH_TEAM }}
-          NIGHTWATCH_INCLUDE_WORKFLOWS: ${{ format('{0} {1}', vars.NIGHTWATCH_INCLUDE_WORKFLOWS, inputs.include_workflows) }}
-          NIGHTWATCH_INVENTORY: ${{ vars.NIGHTWATCH_INVENTORY }}
           NIGHTWATCH_SCHEDULE: '07:17 UTC'
         run: |
-          if [[ "$HAS_TEAM_TOKEN" == true ]]; then unset NIGHTWATCH_INVENTORY; fi
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set the TEAM_READ_TOKEN secret to discover the team's repositories."
+            exit 1
+          fi
           python scripts/refresh.py
       - name: Stage the public site
         run: |
@@ -59,7 +75,16 @@ jobs:
           fi
           rsync -a --delete --exclude=.git _site/ "$dest/"
           git -C "$dest" add --all
-          git -C "$dest" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Refresh public dashboard for $(date -u +%F)"
+          if git -C "$dest" diff --cached --quiet; then
+            echo "gh-pages is already up to date."
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            message="Rebuild public dashboard for ${GITHUB_SHA::7}"
+          else
+            message="Refresh public dashboard for $(date -u +%F)"
+          fi
+          git -C "$dest" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "$message"
           git -C "$dest" push origin HEAD:refs/heads/gh-pages
       - uses: actions/upload-pages-artifact@v3
         with:
