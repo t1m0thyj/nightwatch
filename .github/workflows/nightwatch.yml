@@ -2,7 +2,7 @@ name: Nightly workflow dashboard
 
 on:
   schedule:
-    - cron: '17 7 * * *'
+    - cron: '0 2 * * *'
   push:
     branches: [main]
   workflow_dispatch:
@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.TEAM_READ_TOKEN }}
           NIGHTWATCH_TEAM: ${{ inputs.team || vars.NIGHTWATCH_TEAM }}
-          NIGHTWATCH_SCHEDULE: '07:17 UTC'
+          NIGHTWATCH_SCHEDULE: '02:00 UTC'
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
             echo "::error::Set the TEAM_READ_TOKEN secret to discover the team's repositories."

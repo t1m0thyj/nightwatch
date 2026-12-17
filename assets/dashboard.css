@@ -684,6 +684,32 @@ a.table-name:hover,
   background: var(--neutral-soft);
   color: var(--muted);
 }
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.run-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.run-strip i {
+  width: 5px;
+  height: 14px;
+  border-radius: 1.5px;
+}
+.streak {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--red-ink);
+  white-space: nowrap;
+}
+.detail-meta .streak {
+  margin-top: 0;
+}
 .trigger {
   font-size: 12px;
   color: var(--muted);
