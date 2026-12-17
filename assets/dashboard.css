@@ -165,6 +165,13 @@ main {
 .team-link .icon:last-child {
   width: 16px;
 }
+#team-link-name {
+  font-family: var(--mono);
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .theme-toggle {
   display: grid;
   place-items: center;
@@ -189,20 +196,6 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-}
-.team-name {
-  font: 500 12px/1.5 var(--mono);
-  letter-spacing: 0;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.team-dot {
-  height: 8px;
-  width: 8px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 h1,
 h2,
