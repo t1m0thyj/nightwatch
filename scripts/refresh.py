@@ -19,8 +19,11 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
 FAILURES = {'failure', 'timed_out', 'startup_failure', 'action_required', 'stale'}
-# Runs from these events test contributor code or are reusable calls, not default-branch health.
-SKIPPED_EVENTS = {'pull_request', 'pull_request_review', 'pull_request_review_comment', 'merge_group', 'workflow_call'}
+# Runs from these events already appear as PR checks or are reusable calls.
+SKIPPED_EVENTS = {'pull_request', 'pull_request_target', 'pull_request_review', 'pull_request_review_comment',
+                  'merge_group', 'workflow_call'}
+# A workflow with any of these triggers runs as a PR check, so its push runs repeat checks the PR already ran.
+PR_CHECK_EVENTS = {'pull_request', 'pull_request_target', 'merge_group'}
 SNAPSHOT_PREFIX = 'window.WORKFLOW_SNAPSHOT='
 
 
@@ -61,9 +64,17 @@ def workflow_events(source):
     return list(workflow_triggers(source))
 
 
+def tracked_events(triggers):
+    """Select the trigger events whose runs never show up in PR checks."""
+    events = set(triggers) - SKIPPED_EVENTS
+    if PR_CHECK_EVENTS & set(triggers):
+        events.discard('push')
+    return sorted(events)
+
+
 def run_queries(triggers):
-    """Build run-list filters for the events whose runs reflect default-branch health."""
-    return [f'?event={quote(event)}' for event in sorted(set(triggers) - SKIPPED_EVENTS)]
+    """Build run-list filters for the tracked events."""
+    return [f'?event={quote(event)}' for event in tracked_events(triggers)]
 
 
 def summarize_runs(runs, cutoff):
@@ -153,7 +164,8 @@ def scan(repo, cutoff):
         if latest is None and 'schedule' not in triggers:  # No background runs to report.
             result['excluded'] += 1
             continue
-        events = [e for e in triggers if e not in SKIPPED_EVENTS]
+        tracked = tracked_events(triggers)
+        events = [e for e in triggers if e in tracked]
         result['workflows'].append({'id': workflow['id'], 'name': workflow['name'], 'path': path, 'events': events,
                                     'state': workflow['state'], 'url': workflow['html_url'], 'runs': history, 'latest': latest, 'decisive': decisive})
     return result
