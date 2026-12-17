@@ -4,7 +4,7 @@ Nightwatch tracks failing nightly and background GitHub Actions workflows across
 
 ## Nightly GitHub Pages dashboard
 
-The **Nightly workflow dashboard** workflow runs at **07:17 UTC** and also supports manual dispatch. It discovers eligible public repositories, reads their workflow definitions and runs, commits the static site to `gh-pages`, and deploys the same site to GitHub Pages. A collection error fails the run before publication, leaving the previous deployment available.
+The **Nightly workflow dashboard** workflow runs at **02:00 UTC** and also supports manual dispatch. It discovers eligible public repositories, reads their workflow definitions and runs, commits the static site to `gh-pages`, and deploys the same site to GitHub Pages. A collection error fails the run before publication, leaving the previous deployment available.
 
 Every push to `main` rebuilds the site without recollecting: they reuse the results already published on `gh-pages`, falling back to a full collection when none exist. Collector changes in `scripts/refresh.py` take effect on the next nightly or manual run.
 
