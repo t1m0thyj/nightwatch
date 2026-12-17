@@ -5,9 +5,13 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color: #17191c;
-  background: #f5f5f6;
+  color-scheme: light dark;
+  color: var(--ink);
+  background: var(--bg);
   font-synthesis: none;
+  --bg: #f5f5f6;
+  --surface: #fff;
+  --surface-alt: #f8f8f9;
   --ink: #17191c;
   --muted: #5c6168;
   --faint: #6b7077;
@@ -18,8 +22,51 @@
   --accent-soft: #e5f0ee;
   --green: #0f6e62;
   --red: #b3382e;
+  --red-ink: #a8342a;
+  --red-soft: #f9e9e7;
+  --amber-ink: #7f5410;
+  --amber-soft: #f6efe0;
+  --amber-line: #e2d5b8;
+  --warning: #8a5a14;
+  --neutral-soft: #eeeff1;
+  --other: #cfd2d6;
+  --grid: #e1e3e5;
+  --tip: #17191c;
+  --control-hover: #eaebed;
+  --on-accent: #fff;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%235c6168' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --mono: "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101214;
+    --surface: #1a1d20;
+    --surface-alt: #1f2226;
+    --ink: #e6e8eb;
+    --muted: #a0a6ae;
+    --faint: #8b9199;
+    --line: #2a2e33;
+    --line-strong: #3a3f45;
+    --hover: #24282d;
+    --accent: #5bdbc1;
+    --accent-soft: #16302c;
+    --green: #5bdbc1;
+    --red: #ef8a7f;
+    --red-ink: #f0958a;
+    --red-soft: #3a1f1c;
+    --amber-ink: #e0b565;
+    --amber-soft: #33290f;
+    --amber-line: #55431a;
+    --warning: #e0b565;
+    --neutral-soft: #2a2e33;
+    --other: #4a4f56;
+    --grid: #2a2e33;
+    --tip: #33383e;
+    --control-hover: #2a2e33;
+    --on-accent: #10221f;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a0a6ae' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  }
 }
 * {
   box-sizing: border-box;
@@ -165,7 +212,7 @@ h1 {
 }
 .refresh div {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -188,8 +235,8 @@ h1 {
 }
 #notice {
   padding: 12px 16px;
-  background: #f6efe0;
-  border: 1px solid #e2d5b8;
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-line);
   border-radius: 10px;
   margin-bottom: 16px;
   font-size: 14px;
@@ -203,7 +250,7 @@ h1 {
 .panel {
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: white;
+  background: var(--surface);
 }
 .metric {
   padding: 20px;
@@ -293,12 +340,12 @@ h2 {
   background: #d4695c;
 }
 .other {
-  background: #cfd2d6;
+  background: var(--other);
 }
 select,
 .search {
   border: 1px solid var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   border-radius: 8px;
   font-size: 13px;
   height: 32px;
@@ -306,9 +353,7 @@ select,
 select {
   padding: 0 28px 0 12px;
   appearance: none;
-  background: white
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%235c6168' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")
-    no-repeat right 8px center;
+  background: var(--surface) var(--chevron) no-repeat right 8px center;
 }
 .plot {
   display: flex;
@@ -323,7 +368,7 @@ select {
   position: absolute;
   left: 32px;
   right: 0;
-  border-top: 1px dashed #e1e3e5;
+  border-top: 1px dashed var(--grid);
   pointer-events: none;
 }
 .gridline span {
@@ -368,7 +413,7 @@ select {
   display: none;
   position: absolute;
   bottom: 50%;
-  background: #17191c;
+  background: var(--tip);
   color: white;
   white-space: nowrap;
   z-index: 4;
@@ -469,7 +514,7 @@ select {
   list-style: none;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 8px 24px rgba(23, 25, 28, 0.12);
 }
 .suggestions li {
@@ -550,7 +595,7 @@ table {
 }
 th {
   color: var(--muted);
-  background: #f8f8f9;
+  background: var(--surface-alt);
   font-size: 12px;
   font-weight: 500;
   padding: 12px;
@@ -607,19 +652,19 @@ a.table-name:hover,
   background: currentColor;
 }
 .pill.amber {
-  background: #f6efe0;
-  color: #7f5410;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }
 .pill.red {
-  background: #f9e9e7;
-  color: #a8342a;
+  background: var(--red-soft);
+  color: var(--red-ink);
 }
 .pill.green {
   background: var(--accent-soft);
   color: var(--accent);
 }
 .neutral {
-  background: #eeeff1;
+  background: var(--neutral-soft);
   color: var(--muted);
 }
 .trigger {
@@ -669,7 +714,7 @@ a.table-name:hover,
   border-radius: 6px;
   margin-left: 8px;
   padding: 4px 12px;
-  background: white;
+  background: var(--surface);
   transition: background-color 0.15s var(--ease);
 }
 .pagination button:hover:not(:disabled),
@@ -704,7 +749,7 @@ a.table-name:hover,
   font-size: 12px;
 }
 .warning {
-  color: #8a5a14;
+  color: var(--warning);
 }
 .row-note {
   display: block;
@@ -739,6 +784,7 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 24px;
+  background: var(--surface);
   color: inherit;
   box-shadow: 0 16px 48px rgba(23, 25, 28, 0.2);
 }
@@ -962,7 +1008,7 @@ th:has(.column-controls) {
 }
 .column-sort:hover,
 .column-funnel:hover {
-  background: #eaebed;
+  background: var(--control-hover);
 }
 th[aria-sort] .column-sort,
 th[aria-sort] .column-sort .icon,
@@ -1004,7 +1050,7 @@ th[aria-sort] .column-sort .icon,
   max-height: calc(100vh - 16px);
   overflow: auto;
   padding: 16px;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line-strong);
   border-radius: 10px;
@@ -1032,6 +1078,7 @@ th[aria-sort] .column-sort .icon,
   padding-inline: 8px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
+  background: var(--surface);
   font-size: 13px;
 }
 .filter-options {
@@ -1072,7 +1119,7 @@ th[aria-sort] .column-sort .icon,
   padding: 8px 12px;
 }
 .filter-actions button[type="submit"] {
-  color: white;
+  color: var(--on-accent);
   background: var(--accent);
 }
 .filter-actions button[type="button"] {
