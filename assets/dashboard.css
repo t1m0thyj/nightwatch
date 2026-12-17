@@ -5,7 +5,7 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color-scheme: light dark;
+  color-scheme: light;
   color: var(--ink);
   background: var(--bg);
   font-synthesis: none;
@@ -38,35 +38,34 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --mono: "SFMono-Regular", Consolas, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101214;
-    --surface: #1a1d20;
-    --surface-alt: #1f2226;
-    --ink: #e6e8eb;
-    --muted: #a0a6ae;
-    --faint: #8b9199;
-    --line: #2a2e33;
-    --line-strong: #3a3f45;
-    --hover: #24282d;
-    --accent: #5bdbc1;
-    --accent-soft: #16302c;
-    --green: #5bdbc1;
-    --red: #ef8a7f;
-    --red-ink: #f0958a;
-    --red-soft: #3a1f1c;
-    --amber-ink: #e0b565;
-    --amber-soft: #33290f;
-    --amber-line: #55431a;
-    --warning: #e0b565;
-    --neutral-soft: #2a2e33;
-    --other: #4a4f56;
-    --grid: #2a2e33;
-    --tip: #33383e;
-    --control-hover: #2a2e33;
-    --on-accent: #10221f;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a0a6ae' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101214;
+  --surface: #1a1d20;
+  --surface-alt: #1f2226;
+  --ink: #e6e8eb;
+  --muted: #a0a6ae;
+  --faint: #8b9199;
+  --line: #2a2e33;
+  --line-strong: #3a3f45;
+  --hover: #24282d;
+  --accent: #5bdbc1;
+  --accent-soft: #16302c;
+  --green: #5bdbc1;
+  --red: #ef8a7f;
+  --red-ink: #f0958a;
+  --red-soft: #3a1f1c;
+  --amber-ink: #e0b565;
+  --amber-soft: #33290f;
+  --amber-line: #55431a;
+  --warning: #e0b565;
+  --neutral-soft: #2a2e33;
+  --other: #4a4f56;
+  --grid: #2a2e33;
+  --tip: #33383e;
+  --control-hover: #2a2e33;
+  --on-accent: #10221f;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a0a6ae' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
 }
 * {
   box-sizing: border-box;
@@ -165,6 +164,24 @@ main {
 }
 .team-link .icon:last-child {
   width: 16px;
+}
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -24px;
+  border-radius: 6px;
+  transition:
+    color 0.15s var(--ease),
+    background-color 0.15s var(--ease);
+}
+.team-link[hidden] + .theme-toggle {
+  margin-left: auto;
+}
+.theme-toggle:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
 }
 .hero {
   padding: 32px 0 24px;
@@ -891,6 +908,12 @@ dialog::backdrop {
   }
   .team-link span:not(:first-child) {
     display: none;
+  }
+  .theme-toggle {
+    margin-left: 0;
+  }
+  .team-link[hidden] + .theme-toggle {
+    margin-left: auto;
   }
   .hero {
     padding: 24px 0 16px;
