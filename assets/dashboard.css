@@ -305,7 +305,7 @@ h1 {
 }
 .panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 16px;
   margin: 16px 0;
 }
@@ -866,6 +866,10 @@ dialog::backdrop {
   }
   .panels {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Stacked, the summary numbers lead. */
+  .panels .metrics {
+    order: -1;
   }
   .list-head {
     align-items: flex-start;

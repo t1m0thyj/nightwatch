@@ -61,6 +61,8 @@ jobs:
         run: |
           mkdir -p _site/data
           cp index.html _site/
+          # Version asset URLs so browsers never pair new HTML with cached JS or CSS.
+          sed -i -E "s#(assets/dashboard\.(css|js))\"#\1?v=${GITHUB_SHA::7}\"#" _site/index.html
           cp -R assets _site/
           cp data/snapshot.js data/status.js _site/data/
           touch _site/.nojekyll
