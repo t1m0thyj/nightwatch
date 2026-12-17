@@ -885,11 +885,12 @@ function renderPage() {
     ? "Nightly and background GitHub Actions across team repositories"
     : "Workflow coverage across monitored repositories";
   const team = snapshot?.team;
-  $("team-name").textContent = team || "GitHub Actions";
   $("team-link").hidden = !team;
   if (team) {
     const [org, slug] = team.split("/").map(encodeURIComponent);
     $("team-link").href = `https://github.com/orgs/${org}/teams/${slug}`;
+    $("team-link-name").textContent = team;
+    $("team-link").title = "Open the " + team + " team on GitHub";
   }
   // Show the attention count in the tab title so pinned tabs surface problems.
   document.title =
