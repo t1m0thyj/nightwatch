@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Nightwatch · Workflow dashboard</title>
     <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="assets/dashboard.css?v=8d428c1" />
+    <link rel="stylesheet" href="assets/dashboard.css?v=2504b08" />
     <script>
       // Set the theme before the first paint. A saved choice overrides the system setting.
       (function () {
@@ -35,7 +35,7 @@
           id="team-link" hidden
           target="_blank"
           rel="noopener"
-          ><span data-icon="github"></span><span>Team on GitHub</span
+          ><span data-icon="github"></span><span id="team-link-name"></span
           ><span data-icon="external"></span
         ></a>
         <button class="theme-toggle" id="theme-toggle" type="button"></button>
@@ -44,9 +44,6 @@
     <main>
       <div class="hero">
         <div>
-          <div class="team-name">
-            <span class="team-dot"></span><span id="team-name">GitHub Actions</span>
-          </div>
           <h1 id="heading">Workflow overview</h1>
           <p id="subtitle">
             Nightly and background GitHub Actions across team repositories
@@ -157,6 +154,6 @@
     <dialog id="details"><div id="detail-body"></div></dialog>
     <script src="data/snapshot.js"></script>
     <script src="data/status.js"></script>
-    <script src="assets/dashboard.js?v=8d428c1"></script>
+    <script src="assets/dashboard.js?v=2504b08"></script>
   </body>
 </html>
