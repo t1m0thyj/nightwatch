@@ -31,13 +31,17 @@ Both local and hosted refreshes scan only public, unarchived repositories. Each 
 
 The [branch scanner](scripts/branches.py) uses the shared repository inventory, including repositories with no tracked workflows. It lists branches through REST and batches GraphQL lookups for up to 100 distinct commit SHAs at a time. If a branch moves during comparison, the counts are marked unknown. Older snapshots will populate the **Stale branches** tab on the next nightly, manual or local refresh.
 
-By default the tab shows unprotected branches whose tip commit is more than 90 days old and at least one commit ahead of the default branch. Change the threshold, include recent, protected or zero-ahead branches, or filter by repository and tip author or committer.
+By default the tab shows unprotected branches whose tip commit is more than 90 days old and at least one commit ahead of the default branch.
 
 Clear **Group by repository** to see all matching branches in one list. The default sort shows the oldest branches first. Select a column heading to change the sort order in either view.
 
+Use the filter icons in the column headings. Each filter applies across all repositories. Open **Branch / Repository** to search, choose repositories or include protected branches. Use **Age (days)** to change the threshold or include recent branches. Use **Ahead** to include branches with no commits ahead. **Reset filters** restores the defaults.
+
 [Preview the combined branch list](docs/combined-branches.png)
 
-Select the trash icon to copy a GitHub CLI command that deletes the remote branch. Nightwatch never runs the command. Check the repository and the latest commit before you run it. The command targets the branch by name, even if someone pushed new commits after the scan. Default branches have no trash icon.
+Select the trash icon to copy one GitHub CLI delete command. For several branches, select their checkboxes and choose **Copy delete commands**. The header checkbox selects all matching branches in that table except default branches. Filtering out a branch or detecting a new tip during refresh removes it from the selection.
+
+Nightwatch only copies commands. Check each repository and the latest commit before running them. Commands target remote branches by name, even if someone pushed new commits after the scan. The shell runs commands joined by `&&` in order and stops at the first failure.
 
 Age uses the tip's committer date at scan time, falling back to the author date. Ahead and behind count commits relative to the default branch. Squash merges can leave commits ahead. Unrelated histories can prevent comparison. Unknown ages and comparison counts remain visible for review unless another filter excludes them. The public snapshot includes all scanned branch names, tip SHAs, dates, public commit names or logins, protection flags and comparison counts.
 

@@ -136,42 +136,29 @@
         <div id="inventory"></div>
       </section>
       <section id="stale-branches" hidden>
-        <div class="panel">
-          <div class="list-head">
-            <div>
-              <h2>Branch filters</h2>
-              <p>Age starts at the last commit and ends at scan time. Ahead and behind compare against the default branch.</p>
-            </div>
-            <label class="search search-control">
-              <span data-icon="search"></span>
-              <input id="branch-query" type="search" placeholder="Branch, repo or user"
-                aria-label="Search branches, repositories or users" autocomplete="off">
-            </label>
-          </div>
-          <div id="branch-filters">
-            <label>Repository<select id="branch-repo"></select></label>
-            <label>Author or committer<select id="branch-user"></select></label>
-            <label>Stale after (days)<input id="branch-days" type="number" min="1" step="1" value="90" required></label>
-            <div class="branch-options">
-              <label><input id="branch-recent" type="checkbox">Include non-stale</label>
-              <label><input id="branch-zero" type="checkbox">Include 0 commits ahead</label>
-              <label><input id="branch-protected" type="checkbox">Include protected branches</label>
-              <button class="clear" id="branch-reset" type="button">Reset filters</button>
-            </div>
-          </div>
-        </div>
         <p class="warning" id="branch-warning" role="status" hidden></p>
-        <div class="pagination" id="branch-summary">
-          <span id="branch-count" role="status"></span>
-          <div id="branch-expansion">
-            <button type="button" id="branch-expand">Expand all</button>
-            <button type="button" id="branch-collapse">Collapse all</button>
+        <div id="branch-summary">
+          <div class="pagination">
+            <span id="branch-count" role="status"></span>
+            <div id="branch-expansion">
+              <button type="button" id="branch-expand">Expand all</button>
+              <button type="button" id="branch-collapse">Collapse all</button>
+            </div>
+            <label><input id="branch-grouped" type="checkbox" checked>Group by repository</label>
           </div>
-          <label><input id="branch-grouped" type="checkbox" checked>Group by repository</label>
+          <div class="branch-filters">
+            <div id="branch-chips"></div>
+            <button class="clear" id="branch-reset" type="button">Reset filters</button>
+          </div>
         </div>
-        <span id="branch-copy-status" role="status"></span>
         <div id="branches"></div>
         <div id="branch-empty" class="panel empty" hidden></div>
+        <div id="branch-selection" class="panel" hidden>
+          <strong id="branch-selected-count" role="status"></strong>
+          <button id="branch-clear-selection" type="button">Clear selection</button>
+          <button id="branch-bulk-copy" type="button">Copy delete commands</button>
+        </div>
+        <span id="branch-copy-status" role="status"></span>
       </section>
       <footer>
         <span><img src="assets/mark.svg" alt="" />Nightwatch</span

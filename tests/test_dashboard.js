@@ -63,6 +63,17 @@ async function dashboard(t, hash = "stale-branches") {
   return { page, snapshot, rows: page.locator("#branches tbody tr:visible") };
 }
 
+async function applyBranchFilter(page, column, edit) {
+  await page.locator(`#branches [data-column="${column}"]:visible`).first().click();
+  const form = page.locator("#filter-form");
+  await edit(form);
+  await form.getByRole("button", { name: "Apply filter" }).click();
+}
+
+function searchBranches(page, query) {
+  return applyBranchFilter(page, "branch", (form) => form.locator("#branch-query").fill(query));
+}
+
 test("the repository inventory links to both reports and resets stale filters on drill-down", async (t) => {
   const { page, rows } = await dashboard(t, "repositories");
   assert.deepEqual(await page.locator("nav a").allTextContents(), ["Workflows", "Stale branches", "Repositories"]);
@@ -71,10 +82,11 @@ test("the repository inventory links to both reports and resets stale filters on
   assert.equal((await widgets.textContent()).trim(), "3");
   await widgets.click();
   await page.waitForSelector("#branches tbody");
-  assert.equal(await page.inputValue("#branch-repo"), "org/widgets");
+  assert.match(await page.innerText("#branch-chips"), /org\/widgets/);
   assert.equal(await rows.count(), 3);
+  await searchBranches(page, "topic");
+  assert.equal(await rows.count(), 1);
   await page.click("#branch-collapse");
-  await page.fill("#branch-query", "missing");
   await page.goBack();
   await widgets.click();
   await page.waitForSelector("#branches tbody tr:visible");
@@ -89,7 +101,6 @@ test("branch filters, sorting and expansion work on public branch data", async (
   const { page, rows } = await dashboard(t);
   assert.equal(await rows.count(), 4);
   assert.equal(await page.locator("#branches img").count(), 0);
-  assert.equal(await page.locator("#branch-repo option").count(), 4);
   const feature = page.getByText("feature/a#b");
   assert.equal(await feature.getAttribute("href"), "https://github.com/org/widgets/tree/feature%2Fa%23b");
   await page.locator("#branches summary").first().click({ position: { x: 10, y: 20 } });
@@ -97,17 +108,78 @@ test("branch filters, sorting and expansion work on public branch data", async (
   assert.equal(await rows.count(), 3);
   assert.equal(await rows.first().locator(".table-name").textContent(), "topic");
   await page.click("#branch-expand");
-  await page.selectOption("#branch-user", "eve");
+  await applyBranchFilter(page, "author", (form) => form.getByLabel("eve", { exact: true }).check());
   assert.equal(await rows.count(), 1);
-  await page.fill("#branch-days", "91");
+  await applyBranchFilter(page, "age_days", (form) => form.locator("#branch-days").fill("91"));
   assert.equal(await rows.count(), 0);
+  await page.locator('#branches [data-column="age_days"]:visible').first().click();
+  await page.click("#clear-column");
+  assert.equal(await rows.count(), 1);
   await page.click("#branch-reset");
-  for (const id of ["recent", "zero", "protected"]) await page.check("#branch-" + id);
+  assert.equal(await rows.count(), 4);
+  for (const [column, id] of [["age_days", "recent"], ["ahead", "zero"], ["branch", "protected"]]) {
+    await applyBranchFilter(page, column, (form) => form.locator("#branch-" + id).check());
+  }
   assert.equal(await rows.count(), 7);
-  await page.fill("#branch-query", "FEATURE");
+  await searchBranches(page, "FEATURE");
   assert.equal(await rows.count(), 1);
   await page.evaluate(() => reload());
   assert.equal(await rows.count(), 1);
+});
+
+test("the second group opens its own filter and repository choices apply to all groups", async (t) => {
+  const { page, rows } = await dashboard(t);
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  const buttons = page.locator('#branches [data-column="branch"]:visible');
+  await buttons.nth(1).click();
+  assert.equal(await buttons.nth(1).getAttribute("aria-expanded"), "true");
+  assert.equal(await buttons.first().getAttribute("aria-expanded"), "false");
+  const button = await buttons.nth(1).boundingBox();
+  const menu = await page.locator("#column-filter").boundingBox();
+  const gap = menu.y - (button.y + button.height);
+  assert.ok(gap >= 0 && gap < 16);
+  const form = page.locator("#filter-form");
+  assert.equal(await form.getByLabel("org/secret").count(), 0);
+  assert.equal(await form.getByLabel("org/empty").count(), 1);
+  await form.getByLabel("org/tools").check();
+  await page.evaluate(() => reload());
+  assert.equal(await form.isVisible(), true);
+  assert.equal(await buttons.nth(1).getAttribute("aria-expanded"), "true");
+  assert.equal(await form.getByLabel("org/tools").isChecked(), true);
+  assert.equal(await rows.count(), 4);
+  await form.getByRole("button", { name: "Apply filter" }).click();
+  assert.equal(await rows.count(), 1);
+  assert.equal(await rows.locator(".table-name").textContent(), "<img src=x>");
+  await page.getByRole("button", { name: "Remove Repository · org/tools" }).click();
+  assert.equal(await rows.count(), 4);
+});
+
+test("repository and workflow filter drafts survive snapshot refresh", async (t) => {
+  const { page } = await dashboard(t, "repositories");
+  await page.click('#inventory [data-column="repository"]');
+  await page.getByLabel("org/tools", { exact: true }).check();
+  await page.evaluate(() => reload());
+  await page.click("#filter-form button[type=submit]");
+  assert.equal(await page.locator("#inventory tbody tr").count(), 1);
+  await page.click("#overview-nav");
+  await page.click('#results [data-column="started"]');
+  await page.fill('#filter-fields [name="from"]', "2025-11-01");
+  await page.evaluate(() => reload());
+  assert.equal(await page.isVisible("#filter-form"), true);
+  await page.click("#filter-form button[type=submit]");
+  assert.match(await page.innerText("#results .filter-chip"), /2025-11-01/);
+});
+
+test("branch commit dates and unknown behind counts combine across groups", async (t) => {
+  const { page, rows } = await dashboard(t);
+  await applyBranchFilter(page, "last_commit", async (form) => {
+    await form.getByLabel("From").fill("2025-11-30");
+    await form.getByLabel("Through").fill("2025-11-30");
+  });
+  assert.equal(await rows.count(), 3);
+  await applyBranchFilter(page, "behind", (form) => form.getByLabel("Unknown").check());
+  assert.equal(await rows.count(), 1);
+  assert.equal(await rows.locator(".table-name").textContent(), "compare-failed");
 });
 
 test("ungrouped branches sort across repositories and preserve the grouped view", async (t) => {
@@ -133,7 +205,7 @@ test("ungrouped branches sort across repositories and preserve the grouped view"
   assert.equal(await rows.first().locator(".table-name").textContent(), "feature/a#b");
   await page.locator('#branches [data-sort="ahead"]:visible').click();
   assert.equal(await rows.first().locator(".table-name").textContent(), "topic");
-  await page.fill("#branch-query", "feature");
+  await searchBranches(page, "feature");
   assert.equal(await rows.count(), 2);
   await page.evaluate(() => reload());
   assert.equal(await grouped.isChecked(), false);
@@ -141,7 +213,7 @@ test("ungrouped branches sort across repositories and preserve the grouped view"
   await grouped.check();
   assert.equal(await rows.count(), 1);
   assert.match(await rows.locator(".table-name").getAttribute("href"), /org\/widgets/);
-  await page.fill("#branch-query", "");
+  await searchBranches(page, "");
   assert.equal(await rows.first().locator(".table-name").textContent(), "topic");
 });
 
@@ -158,7 +230,7 @@ test("branch actions copy the delete command or offer manual copy when access fa
   assert.equal(await page.evaluate(() => window.copied), prefix + "widgets/git/refs/heads/feature/a%23b'");
   assert.match(await page.innerText("#branch-copy-status"), /Delete command copied/);
   await page.uncheck("#branch-grouped");
-  await page.check("#branch-zero");
+  await applyBranchFilter(page, "ahead", (form) => form.locator("#branch-zero").check());
   assert.equal(await rows.filter({ hasText: "main" }).count(), 1);
   assert.equal(await copy("main").count(), 0);
   await page.evaluate(() => {
@@ -178,4 +250,80 @@ test("partial and pre-integration snapshots have distinct coverage messages", as
   await page.evaluate(() => reload());
   assert.match(await page.innerText("#branch-empty"), /first refresh/);
   assert.equal(await page.isVisible("#branch-summary"), false);
+});
+
+test("bulk copy keeps same-named branches distinct across sorting and grouping", async (t) => {
+  const { page, snapshot } = await dashboard(t);
+  snapshot.repos[1] = repo("org/tools", [branch("feature/a#b"), branch("main")]);
+  await page.evaluate(() => reload());
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => { window.copied = text; };
+  });
+  const table = (name) => page.getByRole("table", { name: "org/" + name + " branches" });
+  const widgets = table("widgets");
+  const tools = table("tools");
+  const allWidgets = widgets.locator("thead input[type=checkbox]");
+  const allTools = tools.locator("thead input[type=checkbox]");
+  assert.equal(await page.isVisible("#branch-bulk-copy"), false);
+  assert.equal(await tools.locator("tbody input[type=checkbox]").count(), 1);
+  await widgets.getByRole("row").filter({ hasText: "feature/a#b" }).getByRole("checkbox").check();
+  assert.equal(await allWidgets.evaluate((box) => box.indeterminate), true);
+  assert.equal(await allTools.isChecked(), false);
+  await allTools.check();
+  assert.match(await page.innerText("#branch-selected-count"), /\b2\b/);
+  await page.uncheck("#branch-grouped");
+  await page.locator('#branches [data-sort="ahead"]').click();
+  assert.equal(await page.locator("#branches tbody input:checked").count(), 2);
+  await page.check("#branch-grouped");
+  assert.equal(await allTools.isChecked(), true);
+  await page.click("#branch-bulk-copy");
+  const prefix = "gh api --hostname github.com --method DELETE '/repos/org/";
+  assert.equal(await page.evaluate(() => window.copied),
+    prefix + "widgets/git/refs/heads/feature/a%23b' && " + prefix + "tools/git/refs/heads/feature/a%23b'");
+});
+
+test("table selection preserves other groups and drops branches whose tip changed", async (t) => {
+  const { page, snapshot, rows } = await dashboard(t);
+  const widgets = page.getByRole("table", { name: "org/widgets branches" });
+  const allWidgets = widgets.locator("thead input[type=checkbox]");
+  const checked = page.locator("#branches tbody input:checked");
+  await rows.filter({ hasText: "<img src=x>" }).getByRole("checkbox").check();
+  await allWidgets.check();
+  assert.equal(await checked.count(), 4);
+  await allWidgets.uncheck();
+  assert.equal(await checked.count(), 1);
+  await allWidgets.check();
+  snapshot.repos[0].branchScan.branches[0].sha = "def456";
+  await page.evaluate(() => reload());
+  assert.equal(await rows.filter({ hasText: "feature/a#b" }).getByRole("checkbox").isChecked(), false);
+  assert.equal(await checked.count(), 3);
+  assert.match(await page.innerText("#branch-selected-count"), /\b3\b/);
+  await page.click("#branch-clear-selection");
+  assert.equal(await checked.count(), 0);
+  assert.equal(await allWidgets.evaluate((box) => box.indeterminate), false);
+  assert.equal(await page.isVisible("#branch-clear-selection"), false);
+  assert.equal(await page.isVisible("#branch-bulk-copy"), false);
+});
+
+test("combined selection drops filtered rows and offers manual bulk copy", async (t) => {
+  const { page, rows } = await dashboard(t);
+  await page.uncheck("#branch-grouped");
+  await page.locator("#branches thead input").check();
+  assert.equal(await rows.locator("input:checked").count(), 4);
+  await searchBranches(page, "widgets");
+  assert.equal(await page.innerText("#branch-selected-count"), "3 selected");
+  await page.click("#branch-reset");
+  assert.equal(await rows.locator("input:checked").count(), 3);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error("Access denied"); };
+    window.prompt = (_, text) => { window.manualCopy = text; };
+  });
+  await page.click("#branch-bulk-copy");
+  const commands = (await page.evaluate(() => window.manualCopy)).split(" && ");
+  assert.equal(commands.length, 3);
+  for (const command of commands) assert.match(command, /\/repos\/org\/widgets\/git\/refs\/heads\//);
+  await searchBranches(page, "missing");
+  assert.equal(await page.isVisible("#branch-bulk-copy"), false);
+  await searchBranches(page, "");
+  assert.equal(await rows.count(), 4);
 });
