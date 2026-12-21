@@ -1,5 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const { test, before, after } = require("node:test");
 const path = require("node:path");
 const { chromium } = require("playwright");
@@ -313,9 +314,18 @@ test("bulk copy keeps same-named branches distinct across sorting and grouping",
   await page.check("#branch-grouped");
   assert.equal(await allTools.isChecked(), true);
   await page.click("#branch-bulk-copy");
-  const prefix = "gh api --hostname github.com --method DELETE '/repos/org/";
-  assert.equal(await page.evaluate(() => window.copied),
-    prefix + "widgets/git/refs/heads/feature/a%23b' && " + prefix + "tools/git/refs/heads/feature/a%23b'");
+  const prefix = "gh api --hostname github.com --method DELETE";
+  const copied = await page.evaluate(() => window.copied);
+  const first = "/repos/org/widgets/git/refs/heads/feature/a%23b";
+  const second = "/repos/org/tools/git/refs/heads/feature/a%23b";
+  assert.equal(copied, `${prefix} '${first}'; ${prefix} '${second}'`);
+
+  // Simulate a missing branch on the first call.
+  const stub = `gh() { echo "$6"; [ "$6" != "${first}" ]; }`;
+  const calls = execFileSync("/bin/sh", ["-c", stub + "\n" + copied], {
+    env: { PATH: "/nonexistent" }, encoding: "utf8",
+  });
+  assert.equal(calls, `${first}\n${second}\n`);
 });
 
 test("table selection preserves other groups and drops branches whose tip changed", async (t) => {
@@ -355,7 +365,7 @@ test("combined selection drops filtered rows and offers manual bulk copy", async
     window.prompt = (_, text) => { window.manualCopy = text; };
   });
   await page.click("#branch-bulk-copy");
-  const commands = (await page.evaluate(() => window.manualCopy)).split(" && ");
+  const commands = (await page.evaluate(() => window.manualCopy)).split("; ");
   assert.equal(commands.length, 3);
   for (const command of commands) assert.match(command, /\/repos\/org\/widgets\/git\/refs\/heads\//);
   await searchBranches(page, "missing");

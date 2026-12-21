@@ -1178,7 +1178,7 @@ $("branch-clear-selection").onclick = () => {
 };
 $("branch-bulk-copy").onclick = () => {
   if (selectedBranches.size)
-    copyBranchCommand([...selectedBranches.keys()].join(" && "), selectedBranches.size);
+    copyBranchCommand([...selectedBranches.keys()].join("; "), selectedBranches.size);
 };
 
 function renderBranches() {

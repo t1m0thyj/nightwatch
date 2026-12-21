@@ -43,7 +43,9 @@ Use **Branch / Repository** to search row text or include protected branches. Us
 
 Select the trash icon to copy one GitHub CLI delete command. For several branches, select their checkboxes and choose **Copy delete commands**. The header checkbox selects all matching branches in that table except default branches. Filtering out a branch or detecting a new tip during refresh removes it from the selection.
 
-Nightwatch only copies commands. Check each repository and the latest commit before running them. Commands target remote branches by name, even if someone pushed new commits after the scan. The shell runs commands joined by `&&` in order and stops at the first failure.
+Nightwatch only copies commands. Check each repository and the latest commit before running them. Commands target remote branches by name, even if someone pushed new commits after the scan.
+
+By default, Bash and Zsh try each deletion in order, even if a branch no longer exists. Check the output for errors. The exit status reflects only the last command.
 
 Age uses the tip's committer date at scan time, falling back to the author date. Ahead and behind count commits relative to the default branch. Squash merges can leave commits ahead. Unrelated histories can prevent comparison. Unknown ages and comparison counts remain visible for review unless another filter excludes them. The public snapshot includes all scanned branch names, tip SHAs, dates, public commit names or logins, protection flags and comparison counts.
 
