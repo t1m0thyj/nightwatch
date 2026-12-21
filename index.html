@@ -8,7 +8,7 @@
     <meta name="nightwatch-workflow" content="https://github.com/t1m0thyj/nightwatch/actions/workflows/nightwatch.yml" />
     <title>Nightwatch · Workflow dashboard</title>
     <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="assets/dashboard.css?v=2bd58f2" />
+    <link rel="stylesheet" href="assets/dashboard.css?v=5d6cc9e" />
     <script>
       // Set the theme before the first paint. A saved choice overrides the system setting.
       (function () {
@@ -29,8 +29,9 @@
           ><img src="assets/mark.svg" alt="" />Nightwatch</a
         >
         <nav aria-label="Dashboard navigation">
-          <a href="#overview" id="overview-nav">Overview</a
-          ><a href="#repositories" id="repositories-nav">Repositories</a>
+          <a href="#overview" id="overview-nav">Workflows</a>
+          <a href="#stale-branches" id="stale-branches-nav">Stale branches</a>
+          <a href="#repositories" id="repositories-nav">Repositories</a>
         </nav>
         <a
           class="team-link"
@@ -134,9 +135,45 @@
         </div>
         <div id="inventory"></div>
       </section>
+      <section id="stale-branches" hidden>
+        <div class="panel">
+          <div class="list-head">
+            <div>
+              <h2>Branch filters</h2>
+              <p>Age starts at the last commit and ends at scan time. Ahead and behind compare against the default branch.</p>
+            </div>
+            <label class="search search-control">
+              <span data-icon="search"></span>
+              <input id="branch-query" type="search" placeholder="Branch, repo or user"
+                aria-label="Search branches, repositories or users" autocomplete="off">
+            </label>
+          </div>
+          <div id="branch-filters">
+            <label>Repository<select id="branch-repo"></select></label>
+            <label>Author or committer<select id="branch-user"></select></label>
+            <label>Stale after (days)<input id="branch-days" type="number" min="1" step="1" value="90" required></label>
+            <div class="branch-options">
+              <label><input id="branch-recent" type="checkbox">Include non-stale</label>
+              <label><input id="branch-zero" type="checkbox">Include 0 commits ahead</label>
+              <label><input id="branch-protected" type="checkbox">Include protected branches</label>
+              <button class="clear" id="branch-reset" type="button">Reset filters</button>
+            </div>
+          </div>
+        </div>
+        <p class="warning" id="branch-warning" role="status" hidden></p>
+        <div class="pagination" id="branch-summary">
+          <span id="branch-count" role="status"></span>
+          <div>
+            <button type="button" id="branch-expand">Expand all</button>
+            <button type="button" id="branch-collapse">Collapse all</button>
+          </div>
+        </div>
+        <div id="branches"></div>
+        <div id="branch-empty" class="panel empty" hidden></div>
+      </section>
       <footer>
         <span><img src="assets/mark.svg" alt="" />Nightwatch</span
-        ><span>GitHub Actions workflow monitor</span>
+        ><span>Workflow and branch monitor</span>
       </footer>
     </main>
     <div
@@ -157,6 +194,6 @@
     <dialog id="details"><div id="detail-body"></div></dialog>
     <script src="data/snapshot.js"></script>
     <script src="data/status.js"></script>
-    <script src="assets/dashboard.js?v=2bd58f2"></script>
+    <script src="assets/dashboard.js?v=5d6cc9e"></script>
   </body>
 </html>
