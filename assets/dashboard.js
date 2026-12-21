@@ -23,6 +23,7 @@ const icons = {
   x: '<path d="m6 6 12 12M6 18 18 6"/>',
   chevronRight: '<path d="m9 6 6 6-6 6"/>',
   check: '<path d="m4 12 5 5L20 6"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7"/>',
 };
 function icon(name) {
   return (
@@ -596,7 +597,7 @@ function updateTable(region, html) {
   region.querySelector(".table-wrap").scrollLeft = scrollLeft;
 }
 
-function tableHeader(view, { hasLink = false, tableLabel = "" } = {}) {
+function tableHeader(view, { actionHeader = "", tableLabel = "" } = {}) {
   const cells = Object.entries(view.columns).map(([key, column]) => {
     const sort = view.sort === key ? view.direction : "";
     const active = Boolean(view.filters?.[key]);
@@ -609,7 +610,7 @@ function tableHeader(view, { hasLink = false, tableLabel = "" } = {}) {
         ${filter}
       </div></th>`;
   });
-  if (hasLink) cells.push('<th scope="col" aria-label="GitHub link"></th>');
+  if (actionHeader) cells.push(`<th scope="col">${actionHeader}</th>`);
   return (
     '<div class="table-wrap"><table' + (tableLabel ? ` aria-label="${esc(tableLabel)}"` : "") + '><thead><tr>' +
     cells.join("") +
@@ -824,7 +825,9 @@ function renderList() {
     max = Math.max(1, Math.ceil(rows.length / perPage));
   page = Math.min(max, page);
   const start = (page - 1) * perPage;
-  const header = filterChips(view) + tableHeader(view, { hasLink: true });
+  const header = filterChips(view) + tableHeader(view, {
+    actionHeader: '<span class="sr-only">GitHub link</span>',
+  });
   $("watchlist-pagination").hidden = rows.length === 0;
   if (!rows.length) {
     const filters = Boolean(
@@ -922,6 +925,8 @@ function inventory() {
   );
 }
 let branchGroups = [];
+const branchList = document.createElement("div");
+branchList.className = "panel branch-group";
 
 function branchChoices(id, label, values) {
   const select = $(id), previous = select.value;
@@ -955,7 +960,6 @@ function prepareBranches() {
       <span class="count"></span>
     </summary><div></div>`;
     branchGroups.push({ name, scan, panel, url });
-    $("branches").append(panel);
   }
   branchChoices("branch-user", "All users", users);
   const pending = !snapshot || (repos.length > 0 && !repos.some((r) => r.branchScan));
@@ -967,11 +971,43 @@ function prepareBranches() {
     $("branch-empty").textContent = "Branch data will appear after the first refresh with branch scanning.";
     return;
   }
+  setBranchLayout();
+}
+
+function setBranchLayout() {
+  const grouped = $("branch-grouped").checked;
+  $("branch-expansion").hidden = !grouped;
+  $("branches").replaceChildren(...(grouped ? branchGroups.map((g) => g.panel) : [branchList]));
   renderBranches();
 }
 
+function branchDeleteButton(repo, branch) {
+  // Keep ref separators and encode single quotes inside the shell argument.
+  const path = `/repos/${repo}/git/refs/heads/${branch}`.split("/")
+    .map((part) => encodeURIComponent(part).replaceAll("'", "%27")).join("/");
+  const command = `gh api --hostname github.com --method DELETE '${path}'`;
+  const label = esc(`Copy delete command for ${branch} in ${repo}`);
+  return `<button type="button" class="table-link" data-copy-command="${esc(command)}"
+    title="${label}" aria-label="${label}">${icon("trash")}</button>`;
+}
+
+let copyStatusTimer;
+async function copyBranchCommand(command) {
+  const status = $("branch-copy-status");
+  clearTimeout(copyStatusTimer);
+  status.textContent = "";
+  try {
+    await navigator.clipboard.writeText(command);
+  } catch {
+    window.prompt("Clipboard unavailable. Copy the branch delete command manually.", command);
+    return;
+  }
+  status.innerHTML = icon("check") + " Delete command copied";
+  copyStatusTimer = setTimeout(() => { status.textContent = ""; }, 2500);
+}
+
 function branchRow(b, group, days) {
-  const { scan, url } = group;
+  const { name, scan, url } = group || b.group;
   const people = b.author === b.committer ? b.author : b.author + " / " + b.committer;
   const flags = [b.branch === scan.default && "Default", b.protected && "Protected"]
     .filter(Boolean).map((flag) => `<span class="neutral">${flag}</span>`).join("");
@@ -981,14 +1017,26 @@ function branchRow(b, group, days) {
         new Date(b.last_commit).toISOString().slice(0, 19).replace("T", " "), "repourl")
     : unknown;
   return `<tr>
-    <td><div class="outcome">${external(url + "/tree/" + encodeURIComponent(b.branch), esc(b.branch), "table-name")}${flags}</div></td>
+    <td><div class="outcome">${external(url + "/tree/" + encodeURIComponent(b.branch), esc(b.branch), "table-name")}${flags}</div>
+      ${group ? "" : external(url, esc(name), "repourl")}</td>
     <td title="Author: ${esc(b.author)} · Committer: ${esc(b.committer)}">${esc(people)}</td>
     <td title="${esc(b.sha)}">${commit}</td>
     <td>${b.age_days == null ? unknown : `<span title="${b.age_days.toFixed(3)} days at scan time">${format(Math.floor(b.age_days))}</span>
       ${b.age_days > days ? '<span class="pill amber">Stale</span>' : '<span class="pill green">Active</span>'}`}</td>
     <td>${b.ahead == null ? unknown : format(b.ahead)}</td>
     <td>${b.behind == null ? unknown : format(b.behind)}</td>
+    <td>${b.branch === scan.default ? "" : branchDeleteButton(name, b.branch)}</td>
   </tr>`;
+}
+
+function renderBranchTable(rows, days, group) {
+  const view = tableViews.branches;
+  const tableLabel = group ? group.name + " branches" : "Branches across repositories";
+  updateTable(
+    group ? group.panel.lastElementChild : branchList,
+    tableHeader(view, { tableLabel, actionHeader: 'Copy<span class="sr-only"> delete command</span>' }) +
+      sortRows(view, rows).map((b) => branchRow(b, group, days)).join("") + "</tbody></table></div>",
+  );
 }
 
 function renderBranches() {
@@ -1003,7 +1051,8 @@ function renderBranches() {
     zero: $("branch-zero").checked,
     protectedBranches: $("branch-protected").checked,
   };
-  const view = tableViews.branches;
+  const grouped = $("branch-grouped").checked;
+  const combined = [];
   let shown = 0, total = 0, visible = 0;
   for (const group of branchGroups) {
     const { name, scan, panel } = group;
@@ -1018,12 +1067,16 @@ function renderBranches() {
     if (panel.hidden) continue;
     shown += rows.length;
     visible++;
+    if (!grouped) {
+      for (const b of rows) combined.push({ ...b, group });
+      continue;
+    }
     panel.querySelector(".count").textContent = `${format(rows.length)} of ${format(scan.branches.length)} branches`;
-    updateTable(
-      panel.lastElementChild,
-      tableHeader(view, { tableLabel: name + " branches" }) +
-        sortRows(view, rows).map((b) => branchRow(b, group, days)).join("") + "</tbody></table></div>",
-    );
+    renderBranchTable(rows, days, group);
+  }
+  if (!grouped) {
+    branchList.hidden = !shown;
+    if (shown) renderBranchTable(combined, days);
   }
   $("branch-count").textContent = `${format(shown)} of ${format(total)} branches · ${format(visible)} of ${format(repos.length)} repositories`;
   $("branch-expand").disabled = $("branch-collapse").disabled = !shown;
@@ -1032,6 +1085,7 @@ function renderBranches() {
 }
 
 $("branch-filters").addEventListener("input", renderBranches);
+$("branch-grouped").addEventListener("change", setBranchLayout);
 $("branch-query").addEventListener("input", renderBranches);
 function resetBranchFilters(repo = "") {
   $("branch-repo").value = repo;
@@ -1268,6 +1322,7 @@ document.addEventListener("click", (e) => {
   if (b.dataset.remove)
     return setColumnFilter(container, b.dataset.remove, null);
   if (b.dataset.detail) return details(b.dataset.detail);
+  if (b.dataset.copyCommand) return copyBranchCommand(b.dataset.copyCommand);
   if (b.classList.contains("close")) return $("details").close();
   if (b.dataset.branches) {
     resetBranchFilters(b.dataset.branches);

@@ -825,11 +825,13 @@ a.table-name:hover,
   flex-wrap: wrap;
   gap: 12px 20px;
 }
-.branch-options input {
+.branch-options input,
+#branch-grouped {
   accent-color: var(--accent);
   margin: 0;
 }
-.branch-options label {
+.branch-options label,
+#branch-summary label {
   cursor: pointer;
 }
 .branch-options button {
@@ -842,6 +844,27 @@ a.table-name:hover,
 }
 #branch-summary {
   padding: 16px 0;
+  gap: 10px 20px;
+}
+#branch-count {
+  margin-right: auto;
+}
+#branch-summary label {
+  min-height: 26px;
+}
+#branch-copy-status:not(:empty) {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .branch-group,
 #branch-summary[hidden] ~ #branch-empty {
@@ -879,7 +902,7 @@ a.table-name:hover,
   table-layout: fixed;
 }
 .branch-group th:nth-child(2) {
-  width: 21%;
+  width: 19%;
 }
 .branch-group th:nth-child(3) {
   width: 190px;
@@ -888,7 +911,22 @@ a.table-name:hover,
   width: 150px;
 }
 .branch-group th:nth-child(n+5) {
-  width: 104px;
+  width: 96px;
+}
+.branch-group th:last-child {
+  width: 64px;
+}
+.branch-group :is(th, td):last-child {
+  position: sticky;
+  right: 0;
+}
+.branch-group td:last-child {
+  background: var(--surface);
+  padding-block: 6px;
+}
+.branch-group .table-link:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .branch-group td {
   white-space: nowrap;

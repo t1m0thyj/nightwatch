@@ -31,7 +31,13 @@ Both local and hosted refreshes scan only public, unarchived repositories. Each 
 
 The [branch scanner](scripts/branches.py) uses the shared repository inventory, including repositories with no tracked workflows. It lists branches through REST and batches GraphQL lookups for up to 100 distinct commit SHAs at a time. If a branch moves during comparison, the counts are marked unknown. Older snapshots will populate the **Stale branches** tab on the next nightly, manual or local refresh.
 
-By default the tab shows unprotected branches whose tip commit is more than 90 days old and at least one commit ahead of the default branch. Change the threshold, include recent, protected or zero-ahead branches, or filter by repository and tip author or committer. Select a column to sort within each repository.
+By default the tab shows unprotected branches whose tip commit is more than 90 days old and at least one commit ahead of the default branch. Change the threshold, include recent, protected or zero-ahead branches, or filter by repository and tip author or committer.
+
+Clear **Group by repository** to see all matching branches in one list. The default sort shows the oldest branches first. Select a column heading to change the sort order in either view.
+
+[Preview the combined branch list](docs/combined-branches.png)
+
+Select the trash icon to copy a GitHub CLI command that deletes the remote branch. Nightwatch never runs the command. Check the repository and the latest commit before you run it. The command targets the branch by name, even if someone pushed new commits after the scan. Default branches have no trash icon.
 
 Age uses the tip's committer date at scan time, falling back to the author date. Ahead and behind count commits relative to the default branch. Squash merges can leave commits ahead. Unrelated histories can prevent comparison. Unknown ages and comparison counts remain visible for review unless another filter excludes them. The public snapshot includes all scanned branch names, tip SHAs, dates, public commit names or logins, protection flags and comparison counts.
 
@@ -48,7 +54,7 @@ Workflows with no counted runs are hidden unless they are scheduled, so PR-only 
 
 ## Local dashboard
 
-Use Python 3.9+, PyYAML and an authenticated GitHub CLI. Create `data/settings.json` to configure the local collector.
+Use Python 3.9+ and an authenticated GitHub CLI. Create `data/settings.json` to configure the local collector.
 
 ```json
 {
@@ -57,17 +63,28 @@ Use Python 3.9+, PyYAML and an authenticated GitHub CLI. Create `data/settings.j
 }
 ```
 
+With npm installed, run `npm start` from the project directory. This command creates or reuses `env/`, installs Python dependencies, refreshes the snapshot and starts the server. You can skip `npm install` and environment activation.
+
+Open [the local dashboard](http://127.0.0.1:4187/) or [Stale branches](http://127.0.0.1:4187/#stale-branches). Press Ctrl+C to stop the server.
+
+- Use `npm run serve` to preview UI changes with the saved snapshot.
+- Use `npm run refresh` to update the snapshot while the server runs.
+- Use `npm test` to run the collector and branch scanner tests.
+
+If the refresh fails, `npm start` warns you and serves the saved snapshot if available. A partial refresh retains the last available results for affected repositories and flags their coverage. The `NIGHTWATCH_TEAM` environment variable overrides the local setting.
+
+To run without npm, use these commands.
+
 ```sh
-python3 -m pip install -r requirements.txt
-python3 scripts/refresh.py
-python3 scripts/serve.py
+python3 -m venv env
+env/bin/python -m pip install -r requirements.txt
+env/bin/python scripts/refresh.py
+env/bin/python scripts/serve.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:4187/). A partial local refresh retains the last available results for affected repositories and flags their coverage. The `NIGHTWATCH_TEAM` environment variable overrides the local setting.
+On macOS, `env/bin/python scripts/install_macos.py` installs user LaunchAgents for the local web server and a nightly refresh at 02:17 local time while logged in. The installer prints the service labels. To uninstall, run `launchctl bootout "gui/$(id -u)/LABEL"` for each label and remove its plist from `~/Library/LaunchAgents/`.
 
-On macOS, `python3 scripts/install_macos.py` installs user LaunchAgents for the local web server and a nightly refresh at 02:17 local time while logged in. The installer prints the service labels. To uninstall, run `launchctl bootout "gui/$(id -u)/LABEL"` for each label and remove its plist from `~/Library/LaunchAgents/`.
-
-Run the collector and branch scanner tests with `python3 -m unittest discover -s tests`.
+Without npm, run `env/bin/python -m unittest discover -s tests` to test the collector and branch scanner.
 
 The optional browser tests use Node.js, Playwright and Chromium. They run against local fixtures and require no GitHub credentials.
 

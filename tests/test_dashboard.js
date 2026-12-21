@@ -110,6 +110,65 @@ test("branch filters, sorting and expansion work on public branch data", async (
   assert.equal(await rows.count(), 1);
 });
 
+test("ungrouped branches sort across repositories and preserve the grouped view", async (t) => {
+  const { page, snapshot, rows } = await dashboard(t);
+  snapshot.repos[1].branchScan.branches.push(branch("feature/a#b", { age_days: 100 }));
+  await page.evaluate(() => reload());
+  const grouped = page.locator("#branch-grouped");
+  assert.equal(await grouped.isChecked(), true);
+  await page.locator("#branches summary").filter({ hasText: "org/tools" }).click({ position: { x: 10, y: 20 } });
+  await grouped.uncheck();
+  assert.equal(await page.isVisible("#branch-expand"), false);
+  assert.equal(await page.locator("#branches table:visible").count(), 1);
+  assert.equal(await rows.count(), 5);
+  assert.match(await rows.nth(2).innerText(), /org\/tools/);
+  assert.equal(await rows.nth(2).locator(".table-name").textContent(), "feature/a#b");
+  assert.equal(await rows.nth(3).locator(".table-name").textContent(), "topic");
+  assert.equal(await rows.last().locator(".table-name").textContent(), "<img src=x>");
+  const age = page.getByRole("button", { name: "Sort by Age (days)" });
+  await age.click();
+  assert.equal(await rows.first().locator(".table-name").textContent(), "topic");
+  assert.equal(await rows.last().locator(".table-name").textContent(), "<img src=x>");
+  await age.press("Enter");
+  assert.equal(await rows.first().locator(".table-name").textContent(), "feature/a#b");
+  await page.locator('#branches [data-sort="ahead"]:visible').click();
+  assert.equal(await rows.first().locator(".table-name").textContent(), "topic");
+  await page.fill("#branch-query", "feature");
+  assert.equal(await rows.count(), 2);
+  await page.evaluate(() => reload());
+  assert.equal(await grouped.isChecked(), false);
+  assert.equal(await rows.count(), 2);
+  await grouped.check();
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.locator(".table-name").getAttribute("href"), /org\/widgets/);
+  await page.fill("#branch-query", "");
+  assert.equal(await rows.first().locator(".table-name").textContent(), "topic");
+});
+
+test("branch actions copy the delete command or offer manual copy when access fails", async (t) => {
+  const { page, snapshot, rows } = await dashboard(t);
+  snapshot.repos[1].branchScan.branches.push(branch("fix/it's-ready"), branch("main", { ahead: 0 }));
+  await page.evaluate(() => reload());
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => { window.copied = text; };
+  });
+  const copy = (name) => rows.filter({ hasText: name }).getByRole("button", { name: /^Copy delete command/ });
+  await copy("feature/a#b").click();
+  const prefix = "gh api --hostname github.com --method DELETE '/repos/org/";
+  assert.equal(await page.evaluate(() => window.copied), prefix + "widgets/git/refs/heads/feature/a%23b'");
+  assert.match(await page.innerText("#branch-copy-status"), /Delete command copied/);
+  await page.uncheck("#branch-grouped");
+  await page.check("#branch-zero");
+  assert.equal(await rows.filter({ hasText: "main" }).count(), 1);
+  assert.equal(await copy("main").count(), 0);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error("Access denied"); };
+    window.prompt = (_, text) => { window.manualCopy = text; };
+  });
+  await copy("fix/it's-ready").click();
+  assert.equal(await page.evaluate(() => window.manualCopy), prefix + "tools/git/refs/heads/fix/it%27s-ready'");
+});
+
 test("partial and pre-integration snapshots have distinct coverage messages", async (t) => {
   const { page, snapshot } = await dashboard(t);
   snapshot.repos[0].branchScan.incomplete = true;

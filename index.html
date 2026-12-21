@@ -163,11 +163,13 @@
         <p class="warning" id="branch-warning" role="status" hidden></p>
         <div class="pagination" id="branch-summary">
           <span id="branch-count" role="status"></span>
-          <div>
+          <div id="branch-expansion">
             <button type="button" id="branch-expand">Expand all</button>
             <button type="button" id="branch-collapse">Collapse all</button>
           </div>
+          <label><input id="branch-grouped" type="checkbox" checked>Group by repository</label>
         </div>
+        <span id="branch-copy-status" role="status"></span>
         <div id="branches"></div>
         <div id="branch-empty" class="panel empty" hidden></div>
       </section>
