@@ -154,6 +154,42 @@ test("the second group opens its own filter and repository choices apply to all 
   assert.equal(await rows.count(), 4);
 });
 
+test("repository search keeps hidden selections separate from the branch query", async (t) => {
+  const { page, rows } = await dashboard(t);
+  const form = page.locator("#filter-form");
+  const search = form.getByRole("searchbox", { name: "Search repositories", exact: true });
+  await applyBranchFilter(page, "branch", async () => {
+    await search.fill("OoL");
+    assert.equal(await form.getByLabel("org/widgets").isVisible(), false);
+    await form.getByLabel("org/tools").check();
+    await search.fill("missing");
+    assert.equal(await form.getByText("No matching choices.").isVisible(), true);
+    assert.equal(await form.getByLabel("org/tools").isVisible(), false);
+    assert.equal(await form.locator("#branch-query").inputValue(), "");
+  });
+  assert.deepEqual(await rows.locator(".table-name").allTextContents(), ["<img src=x>"]);
+  await page.locator('#branches [data-column="branch"]:visible').first().click();
+  assert.equal(await search.inputValue(), "");
+  assert.equal(await form.getByLabel("org/tools").isChecked(), true);
+  assert.equal(await form.getByLabel("org/widgets").isVisible(), true);
+});
+
+test("a person selected by search matches both author and committer", async (t) => {
+  const { page, snapshot, rows } = await dashboard(t);
+  snapshot.repos[1].branchScan.branches[0].author = "eve";
+  await page.evaluate(() => reload());
+  await applyBranchFilter(page, "author", async (form) => {
+    const search = form.getByRole("searchbox", { name: "Search authors and committers", exact: true });
+    await search.fill("VE");
+    assert.equal(await form.getByLabel("alice", { exact: true }).isVisible(), false);
+    await form.getByLabel("eve", { exact: true }).check();
+    await search.fill("ali");
+    assert.equal(await form.getByLabel("alice", { exact: true }).isVisible(), true);
+    assert.equal(await form.getByLabel("eve", { exact: true }).isVisible(), false);
+  });
+  assert.deepEqual((await rows.locator(".table-name").allTextContents()).sort(), ["<img src=x>", "topic"]);
+});
+
 test("repository and workflow filter drafts survive snapshot refresh", async (t) => {
   const { page } = await dashboard(t, "repositories");
   await page.click('#inventory [data-column="repository"]');

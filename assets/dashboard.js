@@ -485,6 +485,7 @@ const workflowColumns = {
   workflow: { title: "Workflow", read: (row) => row.flow.name },
   repository: {
     title: "Repository",
+    search: "Search repositories",
     read: (row) => row.flow.repo.name.split("/")[1],
   },
   outcome: {
@@ -520,7 +521,7 @@ function matchesBranchName(b, filter) {
 
 const inventoryBranchFilters = defaultBranchFilters();
 const inventoryColumns = {
-  repository: { title: "Repository", read: (repo) => repo.name },
+  repository: { title: "Repository", search: "Search repositories", read: (repo) => repo.name },
   tracked: {
     title: "Tracked workflows",
     kind: "number",
@@ -550,11 +551,13 @@ const tableViews = {
     columns: {
       branch: {
         title: "Branch / Repository", read: (b) => b.branch,
+        search: "Search repositories",
         choices: () => repos.map((r) => r.name),
         matches: matchesBranchName,
       },
       author: {
         title: "Author / Committer", read: (b) => b.author + "\n" + b.committer,
+        search: "Search authors and committers",
         choices: (rows) => rows.flatMap((b) => [b.author, b.committer]),
         matches: (b, f) => f.values.has(b.author) || f.values.has(b.committer),
       },
@@ -766,15 +769,21 @@ function openFilter(container, key, button) {
       (value, index) =>
         `<label><input type="checkbox" name="choice" value="${index}" ${selected.has(value) ? "checked" : ""}><span>${esc(choiceLabel(value))}</span></label>`,
     );
+    const search = column.search && options.length ? `
+      <input id="choice-search" type="search" aria-label="${column.search}" placeholder="${column.search}"
+        aria-controls="filter-options" autocomplete="off">` : "";
     const branchFields = container === "branches" && key === "branch" ? `
-      <label>Branch, repo or user<input type="search" id="branch-query" name="query"
-        value="${esc(filter.query)}" autocomplete="off"></label>
+      <label>Filter rows by text<input type="search" id="branch-query" name="query"
+        placeholder="Branch, repo or user" value="${esc(filter.query)}" autocomplete="off"></label>
       <label class="branch-option"><input type="checkbox" id="branch-protected" name="protected"
-        ${filter.unprotected ? "" : "checked"}>Include protected branches</label>
-      <small>Repositories</small>` : "";
-    $("filter-fields").innerHTML = branchFields + (options.length
-      ? `<div class="filter-options" role="group" aria-labelledby="column-filter-title">${options.join("")}</div>`
-      : '<span class="subtle">No values in this view.</span>');
+        ${filter.unprotected ? "" : "checked"}>Include protected branches</label>` : "";
+    const list = options.length
+      ? `<div id="filter-options" class="filter-options" role="group" aria-labelledby="column-filter-title">
+          ${options.join("")}
+          <small role="status" hidden>No matching choices.</small>
+        </div>`
+      : '<span class="subtle">No values in this view.</span>';
+    $("filter-fields").innerHTML = search + list + branchFields;
   }
   filterMenu.showPopover({ source: button });
   placeFilter();
@@ -837,9 +846,18 @@ $("filter-form").addEventListener("submit", (event) => {
   }
   setColumnFilter(container, key, filter);
 });
-$("filter-form").addEventListener("input", () =>
-  $("filter-form").elements.to?.setCustomValidity(""),
-);
+$("filter-form").addEventListener("input", (event) => {
+  $("filter-form").elements.to?.setCustomValidity("");
+  if (event.target.id !== "choice-search") return;
+  const query = event.target.value.trim().toLowerCase();
+  const list = $("filter-options");
+  // Keep checked inputs in the form when a different search hides them.
+  for (const option of list.querySelectorAll("label"))
+    option.hidden = !option.textContent.toLowerCase().includes(query);
+  list.querySelector("small").hidden = Boolean(list.querySelector("label:not([hidden])"));
+  list.scrollTop = 0;
+  placeFilter();
+});
 $("clear-column").onclick = () =>
   setColumnFilter(editingColumn.container, editingColumn.key, null);
 filterMenu.addEventListener("beforetoggle", (event) => {

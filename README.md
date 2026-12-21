@@ -35,7 +35,9 @@ By default the tab shows unprotected branches whose tip commit is more than 90 d
 
 Clear **Group by repository** to see all matching branches in one list. The default sort shows the oldest branches first. Select a column heading to change the sort order in either view.
 
-Use the filter icons in the column headings. Each filter applies across all repositories. Open **Branch / Repository** to search, choose repositories or include protected branches. Use **Age (days)** to change the threshold or include recent branches. Use **Ahead** to include branches with no commits ahead. **Reset filters** restores the defaults.
+Use the filter icons in the column headings. Each filter applies across all repositories. Open **Branch / Repository** or **Author / Committer** and type part of a name to narrow the choices. Your selections stay checked as you search. Select **Apply filter** to update the table.
+
+Use **Branch / Repository** to search row text or include protected branches. Use **Age (days)** to change the threshold or include recent branches. Use **Ahead** to include branches with no commits ahead. **Reset filters** restores the defaults.
 
 [Preview the combined branch list](docs/combined-branches.png)
 
