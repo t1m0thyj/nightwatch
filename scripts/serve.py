@@ -41,4 +41,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    ThreadingHTTPServer(('127.0.0.1', 4187), DashboardHandler).serve_forever()
+    with ThreadingHTTPServer(('127.0.0.1', 4187), DashboardHandler) as server:
+        print('Nightwatch is running at http://127.0.0.1:4187/  Press Ctrl+C to stop.', flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
