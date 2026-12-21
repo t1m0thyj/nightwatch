@@ -21,6 +21,7 @@ const icons = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   bolt: '<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>',
   x: '<path d="m6 6 12 12M6 18 18 6"/>',
+  chevronRight: '<path d="m9 6 6 6-6 6"/>',
   check: '<path d="m4 12 5 5L20 6"/>',
 };
 function icon(name) {
@@ -259,11 +260,16 @@ const tabs = [
   ["all", "All workflows"],
   ["history", "Failed runs"],
 ];
-const pageName = () =>
-  location.hash === "#repositories" ? "repositories" : "overview";
+const pages = {
+  overview: ["Workflow overview", "Nightly and background GitHub Actions across team repositories"],
+  "stale-branches": ["Stale branches", "Review inactive branches across monitored repositories"],
+  repositories: ["Repositories", "Select a repository to see its workflows or a stale branch count to review its branches."],
+};
+const pageName = () => Object.keys(pages).find((id) => location.hash === "#" + id) || "overview";
 function prepare() {
   snapshot = window.WORKFLOW_SNAPSHOT;
   repos = (snapshot?.repos || []).filter((repo) => repo.private === false && !repo.archived);
+  branchChoices("branch-repo", "All repositories", new Set(repos.map((r) => r.name)));
   flows = repos.flatMap((repo) =>
     repo.workflows.map((w) => ({
       ...w,
@@ -491,6 +497,13 @@ const workflowColumns = {
   },
   started: { title: "Run started", kind: "date", read: (row) => row.run?.at },
 };
+const defaultBranchDays = Number($("branch-days").defaultValue);
+
+function matchesBranch(b, { days = defaultBranchDays, recent, zero, protectedBranches } = {}) {
+  return (recent || b.age_days == null || b.age_days > days) &&
+    (zero || b.ahead !== 0) && (protectedBranches || !b.protected);
+}
+
 const inventoryColumns = {
   repository: { title: "Repository", read: (repo) => repo.name },
   tracked: {
@@ -506,13 +519,31 @@ const inventoryColumns = {
         ? repo.workflows.filter(needsAttention).length
         : null,
   },
+  branches: {
+    title: "Stale branches",
+    kind: "number",
+    read: (repo) => repo.branchScan?.branches.filter((b) => matchesBranch(b)).length ?? null,
+  },
   checked: {
-    title: "Last checked",
+    title: "Last workflow scan",
     kind: "date",
     read: (repo) => repo.checked,
   },
 };
 const tableViews = {
+  branches: {
+    columns: {
+      branch: { title: "Branch", read: (b) => b.branch },
+      author: { title: "Author / Committer", read: (b) => b.author + "\n" + b.committer },
+      last_commit: { title: "Last commit (UTC)", kind: "date", read: (b) => b.last_commit },
+      age_days: { title: "Age (days)", kind: "number", read: (b) => b.age_days },
+      ahead: { title: "Ahead", kind: "number", read: (b) => b.ahead },
+      behind: { title: "Behind", kind: "number", read: (b) => b.behind },
+    },
+    sort: "age_days",
+    direction: "descending",
+    render: renderBranches,
+  },
   results: {
     columns: workflowColumns,
     filters: {},
@@ -559,26 +590,28 @@ function sortRows(view, rows) {
   });
 }
 
-function updateTable(container, html) {
-  const region = $(container);
+function updateTable(region, html) {
   const scrollLeft = region.querySelector(".table-wrap")?.scrollLeft || 0;
   region.innerHTML = html;
   region.querySelector(".table-wrap").scrollLeft = scrollLeft;
 }
 
-function tableHeader(view, hasLink = false) {
+function tableHeader(view, { hasLink = false, tableLabel = "" } = {}) {
   const cells = Object.entries(view.columns).map(([key, column]) => {
     const sort = view.sort === key ? view.direction : "";
-    const active = Boolean(view.filters[key]);
+    const active = Boolean(view.filters?.[key]);
+    const filter = view.filters
+      ? `<button class="column-funnel" data-column="${key}" data-active="${active}" aria-haspopup="dialog" aria-controls="column-filter" aria-expanded="false" aria-label="Filter ${column.title}${active ? ", filter applied" : ""}" title="Filter ${column.title}">${icon("filter")}</button>`
+      : "";
     return `<th scope="col"${sort ? ` aria-sort="${sort}"` : ""}>
       <div class="column-controls">
         <button class="column-sort" data-sort="${key}" aria-label="Sort by ${column.title}">${column.title}${icon(sort || "sortable")}</button>
-        <button class="column-funnel" data-column="${key}" data-active="${active}" aria-haspopup="dialog" aria-controls="column-filter" aria-expanded="false" aria-label="Filter ${column.title}${active ? ", filter applied" : ""}" title="Filter ${column.title}">${icon("filter")}</button>
+        ${filter}
       </div></th>`;
   });
   if (hasLink) cells.push('<th scope="col" aria-label="GitHub link"></th>');
   return (
-    '<div class="table-wrap"><table><thead><tr>' +
+    '<div class="table-wrap"><table' + (tableLabel ? ` aria-label="${esc(tableLabel)}"` : "") + '><thead><tr>' +
     cells.join("") +
     "</tr></thead><tbody>"
   );
@@ -791,14 +824,14 @@ function renderList() {
     max = Math.max(1, Math.ceil(rows.length / perPage));
   page = Math.min(max, page);
   const start = (page - 1) * perPage;
-  const header = filterChips(view) + tableHeader(view, true);
+  const header = filterChips(view) + tableHeader(view, { hasLink: true });
   $("watchlist-pagination").hidden = rows.length === 0;
   if (!rows.length) {
     const filters = Boolean(
       query || repoFilter || Object.keys(view.filters).length,
     );
     updateTable(
-      "results",
+      $("results"),
       header +
         '</tbody></table></div><div class="empty">' +
         (filters
@@ -818,7 +851,7 @@ function renderList() {
     return;
   }
   updateTable(
-    "results",
+    $("results"),
     header +
       rows
         .slice(start, start + perPage)
@@ -830,6 +863,16 @@ function renderList() {
   $("prev").disabled = page === 1;
   $("next").disabled = page === max;
 }
+function branchCountLink(repo) {
+  const count = inventoryColumns.branches.read(repo);
+  if (count == null) return "—";
+  const note = repo.branchScan.incomplete ? ' <span class="warning">Incomplete</span>' : "";
+  if (!count) return note || "0";
+  return `<button class="table-name branch-count-link" data-branches="${esc(repo.name)}"
+    aria-label="Review ${format(count)} branches in ${esc(repo.name)}"
+    title="Open with the default ${defaultBranchDays}-day filters">${format(count)} ${icon("chevronRight")}</button>${note}`;
+}
+
 function inventory() {
   const query = $("repo-query").value.trim().toLowerCase();
   const view = tableViews.inventory;
@@ -849,7 +892,7 @@ function inventory() {
   $("inventory-count").textContent =
     list.length + " of " + repos.length + " monitored repositories";
   updateTable(
-    "inventory",
+    $("inventory"),
     filterChips(view) +
       tableHeader(view) +
       list
@@ -864,6 +907,8 @@ function inventory() {
             "</td><td>" +
             (r.checked ? format(inventoryColumns.failing.read(r)) : "—") +
             "</td><td>" +
+            branchCountLink(r) +
+            "</td><td>" +
             when(r.checked) +
             (r.stale ? ' <span class="warning">Incomplete</span>' : "") +
             "</td></tr>"
@@ -876,24 +921,147 @@ function inventory() {
         : '<div class="empty">No repositories match this view.</div>'),
   );
 }
+let branchGroups = [];
+
+function branchChoices(id, label, values) {
+  const select = $(id), previous = select.value;
+  select.replaceChildren(new Option(label, ""));
+  for (const value of [...values].sort(collator.compare))
+    select.add(new Option(value, value));
+  if (values.has(previous)) select.value = previous;
+}
+
+function prepareBranches() {
+  const closed = new Set(branchGroups.filter((g) => !g.panel.open).map((g) => g.name));
+  const users = new Set(), incomplete = [];
+  branchGroups = [];
+  $("branches").replaceChildren();
+  for (const { name, branchScan: scan } of [...repos].sort((a, b) => collator.compare(a.name, b.name))) {
+    if (!scan || scan.incomplete) incomplete.push(name);
+    if (!scan?.branches.length) continue;
+    for (const branch of scan.branches) {
+      users.add(branch.author);
+      users.add(branch.committer);
+    }
+    const panel = document.createElement("details");
+    panel.className = "panel branch-group";
+    panel.open = !closed.has(name);
+    const url = "https://github.com/" + name;
+    panel.innerHTML = `<summary>
+      <strong>${esc(name)}</strong>
+      <span class="subtle">Default branch <code>${esc(scan.default)}</code></span>
+      ${external(url + "/branches/stale", "View on GitHub " + icon("external"), "repourl")}
+      ${scan.incomplete ? `<span class="warning">Incomplete · Scan started ${esc(absTime(scan.checked))}</span>` : ""}
+      <span class="count"></span>
+    </summary><div></div>`;
+    branchGroups.push({ name, scan, panel, url });
+    $("branches").append(panel);
+  }
+  branchChoices("branch-user", "All users", users);
+  const pending = !snapshot || (repos.length > 0 && !repos.some((r) => r.branchScan));
+  $("branch-warning").hidden = pending || !incomplete.length;
+  $("branch-warning").textContent = "Branch data may be missing or out of date for " + incomplete.join(", ") + ".";
+  $("branch-summary").hidden = pending;
+  if (pending) {
+    $("branch-empty").hidden = false;
+    $("branch-empty").textContent = "Branch data will appear after the first refresh with branch scanning.";
+    return;
+  }
+  renderBranches();
+}
+
+function branchRow(b, group, days) {
+  const { scan, url } = group;
+  const people = b.author === b.committer ? b.author : b.author + " / " + b.committer;
+  const flags = [b.branch === scan.default && "Default", b.protected && "Protected"]
+    .filter(Boolean).map((flag) => `<span class="neutral">${flag}</span>`).join("");
+  const unknown = '<span class="warning">Unknown</span>';
+  const commit = b.last_commit
+    ? external(url + "/commit/" + encodeURIComponent(b.sha),
+        new Date(b.last_commit).toISOString().slice(0, 19).replace("T", " "), "repourl")
+    : unknown;
+  return `<tr>
+    <td><div class="outcome">${external(url + "/tree/" + encodeURIComponent(b.branch), esc(b.branch), "table-name")}${flags}</div></td>
+    <td title="Author: ${esc(b.author)} · Committer: ${esc(b.committer)}">${esc(people)}</td>
+    <td title="${esc(b.sha)}">${commit}</td>
+    <td>${b.age_days == null ? unknown : `<span title="${b.age_days.toFixed(3)} days at scan time">${format(Math.floor(b.age_days))}</span>
+      ${b.age_days > days ? '<span class="pill amber">Stale</span>' : '<span class="pill green">Active</span>'}`}</td>
+    <td>${b.ahead == null ? unknown : format(b.ahead)}</td>
+    <td>${b.behind == null ? unknown : format(b.behind)}</td>
+  </tr>`;
+}
+
+function renderBranches() {
+  if ($("branch-summary").hidden) return;
+  const query = $("branch-query").value.trim().toLowerCase();
+  const repo = $("branch-repo").value, user = $("branch-user").value;
+  const threshold = $("branch-days");
+  const days = threshold.validity.valid ? Number(threshold.value) : defaultBranchDays;
+  const filters = {
+    days,
+    recent: $("branch-recent").checked,
+    zero: $("branch-zero").checked,
+    protectedBranches: $("branch-protected").checked,
+  };
+  const view = tableViews.branches;
+  let shown = 0, total = 0, visible = 0;
+  for (const group of branchGroups) {
+    const { name, scan, panel } = group;
+    const rows = scan.branches.filter((b) =>
+      (!repo || name === repo) &&
+      (!user || b.author === user || b.committer === user) &&
+      matchesBranch(b, filters) &&
+      (!query || [name, b.branch, b.author, b.committer].some((s) => s.toLowerCase().includes(query)))
+    );
+    total += scan.branches.length;
+    panel.hidden = !rows.length;
+    if (panel.hidden) continue;
+    shown += rows.length;
+    visible++;
+    panel.querySelector(".count").textContent = `${format(rows.length)} of ${format(scan.branches.length)} branches`;
+    updateTable(
+      panel.lastElementChild,
+      tableHeader(view, { tableLabel: name + " branches" }) +
+        sortRows(view, rows).map((b) => branchRow(b, group, days)).join("") + "</tbody></table></div>",
+    );
+  }
+  $("branch-count").textContent = `${format(shown)} of ${format(total)} branches · ${format(visible)} of ${format(repos.length)} repositories`;
+  $("branch-expand").disabled = $("branch-collapse").disabled = !shown;
+  $("branch-empty").hidden = Boolean(shown);
+  $("branch-empty").textContent = total ? "No branches match these filters." : "No branches available in this snapshot.";
+}
+
+$("branch-filters").addEventListener("input", renderBranches);
+$("branch-query").addEventListener("input", renderBranches);
+function resetBranchFilters(repo = "") {
+  $("branch-repo").value = repo;
+  $("branch-query").value = $("branch-user").value = "";
+  $("branch-days").value = $("branch-days").defaultValue;
+  $("branch-recent").checked = $("branch-zero").checked = $("branch-protected").checked = false;
+}
+$("branch-reset").onclick = () => {
+  resetBranchFilters();
+  renderBranches();
+};
+for (const [action, open] of [["expand", true], ["collapse", false]]) {
+  $("branch-" + action).onclick = () => {
+    for (const { panel } of branchGroups) panel.open = open;
+  };
+}
+
 function renderPage() {
+  const view = pageName();
   if (
     filterMenu.matches(":popover-open") &&
-    editingColumn?.container !==
-      (pageName() === "overview" ? "results" : "inventory")
+    editingColumn?.container !== { overview: "results", repositories: "inventory" }[view]
   )
     filterMenu.hidePopover();
-  const view = pageName(),
-    overview = view === "overview";
-  for (const id of ["overview", "repositories"]) {
+  for (const id of Object.keys(pages)) {
     $(id).hidden = id !== view;
     if (id === view) $(id + "-nav").setAttribute("aria-current", "page");
     else $(id + "-nav").removeAttribute("aria-current");
   }
-  $("heading").textContent = overview ? "Workflow overview" : "Repositories";
-  $("subtitle").textContent = overview
-    ? "Nightly and background GitHub Actions across team repositories"
-    : "Workflow coverage across monitored repositories";
+  [$("heading").textContent, $("subtitle").textContent] = pages[view];
   const team = snapshot?.team;
   $("team-link").hidden = !team;
   if (team) {
@@ -905,7 +1073,7 @@ function renderPage() {
   // Show the attention count in the tab title so pinned tabs surface problems.
   document.title =
     (attention.length ? "(" + format(attention.length) + ") " : "") +
-    "Nightwatch · Workflow dashboard";
+    "Nightwatch · " + (view === "overview" ? "Workflow dashboard" : pages[view][0]);
   $("schedule").textContent = snapshot?.schedule || "";
   $("updated").textContent = snapshot
     ? "Updated " + absTime(snapshot.updated)
@@ -922,6 +1090,8 @@ function renderPage() {
         status.partial +
         " repositories. See last-checked times in Repositories.",
     );
+  if (status?.branchPartial && view !== "stale-branches")
+    messages.push("Some branch scans were incomplete. See Stale branches for details.");
   if (!snapshot)
     messages.push(
       "Waiting for the first refresh. Run python3 scripts/refresh.py to load GitHub data.",
@@ -932,10 +1102,11 @@ function renderPage() {
     );
   $("notice").hidden = !messages.length;
   $("notice").textContent = messages.join(" ");
-  if (overview) {
+  if (view === "overview") {
     renderSummary();
     renderList();
-  } else inventory();
+  } else if (view === "repositories") inventory();
+  else prepareBranches();
   placeFilter();
 }
 function details(id) {
@@ -1071,7 +1242,7 @@ attachSearch($("repo-query"), tableViews.inventory, inventory);
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  const container = b.closest("#results, #inventory")?.id;
+  const container = b.closest("#results, #inventory, #branches")?.id;
   const view = tableViews[container];
   if (b.dataset.sort) {
     const key = b.dataset.sort;
@@ -1086,8 +1257,9 @@ document.addEventListener("click", (e) => {
           : "ascending";
     view.sort = key;
     if (container === "results") page = 1;
+    const region = b.closest(".branch-group") || $(container);
     view.render();
-    $(container)
+    region
       .querySelector(`[data-sort="${key}"]`)
       .focus({ preventScroll: true });
     return;
@@ -1097,6 +1269,14 @@ document.addEventListener("click", (e) => {
     return setColumnFilter(container, b.dataset.remove, null);
   if (b.dataset.detail) return details(b.dataset.detail);
   if (b.classList.contains("close")) return $("details").close();
+  if (b.dataset.branches) {
+    resetBranchFilters(b.dataset.branches);
+    const group = branchGroups.find((g) => g.name === b.dataset.branches);
+    if (group) group.panel.open = true;
+    location.hash = "stale-branches";
+    window.scrollTo(0, 0);
+    return;
+  }
   if (b.dataset.repo) {
     tableViews.results.filters = {};
     repoFilter = b.dataset.repo;

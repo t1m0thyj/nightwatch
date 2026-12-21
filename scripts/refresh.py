@@ -1,4 +1,4 @@
-"""Refresh the local Workflow Watch snapshot from the GitHub CLI's active account."""
+"""Refresh Nightwatch's workflow and branch snapshot from GitHub."""
 import base64
 import concurrent.futures
 import datetime as dt
@@ -15,6 +15,11 @@ import time
 from urllib.parse import quote
 
 import yaml
+
+if __package__:
+    from . import branches as scanner
+else:  # python3 scripts/refresh.py
+    import branches as scanner
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
@@ -116,7 +121,7 @@ def recent_runs(repo, workflow_id, cutoff, queries=('',), counted=lambda run: Tr
     return summarize_runs(merged(), cutoff)
 
 
-def scan(repo, cutoff):
+def scan(repo, cutoff, protected=None):
     full_name = repo['full_name']
     workflows = [
         w for batch in pages(f'repos/{full_name}/actions/workflows', 'workflows') for w in batch
@@ -139,7 +144,9 @@ def scan(repo, cutoff):
     tree = metadata['object']
     # Pushes count on the default branch, protected (release) branches and recent tags, not feature branches.
     refs = {repo['default_branch']} | {ref['name'] for ref in (metadata.get('refs') or {}).get('nodes', [])}
-    refs |= {b['name'] for batch in pages(f'repos/{full_name}/branches?protected=true') for b in batch}
+    if protected is None:
+        protected = {b['name'] for batch in pages(f'repos/{full_name}/branches?protected=true') for b in batch}
+    refs |= protected
 
     def counted(run):
         return run['event'] != 'push' or run['branch'] in refs
@@ -214,6 +221,21 @@ def discover(team, inventory):
             and r.get('private') is False and r.get('archived') is False]
 
 
+def collect_branches(repos, started):
+    """Use only the public inventory from discover(), including repos without workflows."""
+    if not repos:
+        return {}, set()
+    client = scanner.GitHub(scanner.find_token('https://api.github.com'))
+    progress = scanner.ConsoleProgress(sys.stderr)
+    try:
+        report = scanner.scan_repositories(client, repos, started, progress)
+    finally:
+        progress.finish()
+    for error in report['errors']:
+        print(error, file=sys.stderr, flush=True)
+    return report['scans'], report['failed_repos']
+
+
 def refresh():
     started = utcnow()
     cutoff = (started.date() - dt.timedelta(days=29)).isoformat()
@@ -226,9 +248,16 @@ def refresh():
         old = json.loads(snapshot.read_text()[len(SNAPSHOT_PREFIX):].strip().rstrip(';'))
         previous = {r['name']: r for r in old['repos'] if r.get('visibility') == 'public'}
     output = []
-    errors = []
+    branch_scans, branch_errors = collect_branches(repos, started)
+    errors = set()
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        tasks = {pool.submit(scan, r, cutoff): r for r in repos}
+        tasks = {}
+        for repo in repos:
+            name = repo['full_name']
+            # Reuse the bulk branch listing for push coverage only when it succeeded.
+            protected = None if name in branch_errors else {
+                b['branch'] for b in branch_scans[name]['branches'] if b['protected']}
+            tasks[pool.submit(scan, repo, cutoff, protected)] = repo
         for task in concurrent.futures.as_completed(tasks):
             repo = tasks[task]
             name = repo['full_name']
@@ -236,7 +265,7 @@ def refresh():
                 result = task.result()
             except Exception as exc:
                 print(f'{name}: {exc}', file=sys.stderr, flush=True)
-                errors.append(name)
+                errors.add(name)
                 result = previous.get(name, {'name': name, 'checked': None, 'workflows': [], 'excluded': 0})
                 for workflow in result['workflows']:
                     # Older snapshots may include manual failures or an outcome outside the history window.
@@ -245,14 +274,22 @@ def refresh():
                     runs = sorted(unique.values(), key=lambda run: (run['at'], run['id']), reverse=True)
                     workflow['runs'], workflow['latest'], workflow['decisive'] = summarize_runs(runs, cutoff)
                 result.update(archived=repo['archived'], private=repo['private'], visibility=repo['visibility'], stale=True)
+            branches = branch_scans[name]
+            if name in branch_errors:
+                branches = previous.get(name, {}).get('branchScan') or branches
+                branches['incomplete'] = True
+            result['branchScan'] = branches
             output.append(result)
     stamp = utcnow().isoformat()
     write_script('snapshot.js', SNAPSHOT_PREFIX, {'updated': stamp, 'from': cutoff, 'team': config['team'],
                   'schedule': config['schedule'], 'inventorySource': 'configured' if inventory else 'team',
                   'repos': sorted(output, key=lambda r: r['name'])})
-    write_script('status.js', 'window.WORKFLOW_STATUS=', {'at': stamp, 'partial': len(errors)})
-    print(f'{stamp} | {len(repos)} repositories | {sum(len(r["workflows"]) for r in output)} workflows | {len(errors)} collection errors', flush=True)
-    return bool(errors)
+    write_script('status.js', 'window.WORKFLOW_STATUS=', {'at': stamp, 'partial': len(errors),
+                 'branchPartial': len(branch_errors)})
+    print(f'{stamp} | {len(repos)} repositories | {sum(len(r["workflows"]) for r in output)} workflows | '
+          f'{sum(len(r["branchScan"]["branches"]) for r in output)} branches | '
+          f'{len(errors | branch_errors)} repositories with collection errors', flush=True)
+    return bool(errors or branch_errors)
 
 
 if __name__ == '__main__':

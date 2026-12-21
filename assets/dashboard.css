@@ -143,6 +143,7 @@ main {
   gap: 24px;
 }
 .topwrap nav a {
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 500;
   display: grid;
@@ -155,8 +156,13 @@ main {
   color: #fff;
   border-color: #5bdbc1;
 }
+/* Keep the navigation and page heading visible when opening a tab by URL. */
+main > section {
+  scroll-margin-top: 100vh;
+}
 .team-link {
   margin-left: auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -354,6 +360,7 @@ h2 {
   background: var(--other);
 }
 select,
+#branch-days,
 .search {
   border: 1px solid var(--line-strong);
   background: var(--surface);
@@ -771,6 +778,134 @@ a.table-name:hover,
 #repositories {
   overflow: hidden;
 }
+.branch-count-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent);
+  min-width: 40px;
+  min-height: 24px;
+}
+.branch-count-link .icon {
+  width: 14px;
+  height: 14px;
+}
+#branch-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 16px;
+  padding: 0 24px 20px;
+  font-size: 13px;
+}
+#branch-filters > label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+#branch-filters select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+#branch-days {
+  width: 130px;
+  padding-inline: 12px;
+}
+#branch-days:invalid {
+  border-color: var(--red);
+}
+.branch-options,
+.branch-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.branch-options {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.branch-options input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+.branch-options label {
+  cursor: pointer;
+}
+.branch-options button {
+  margin-left: auto;
+}
+#branch-warning {
+  margin-top: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#branch-summary {
+  padding: 16px 0;
+}
+.branch-group,
+#branch-summary[hidden] ~ #branch-empty {
+  margin-top: 12px;
+}
+.branch-group:first-child {
+  margin-top: 0;
+}
+.branch-group {
+  overflow: hidden;
+}
+.branch-group summary {
+  padding: 16px 24px;
+  font-size: 14px;
+  line-height: 1.7;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  outline-offset: -3px;
+}
+.branch-group summary:hover {
+  background: var(--surface-alt);
+}
+.branch-group summary > * {
+  margin-right: 16px;
+}
+.branch-group summary a {
+  white-space: nowrap;
+}
+.branch-group summary .count {
+  float: right;
+  margin: 2px 0;
+}
+.branch-group .table-wrap table {
+  min-width: 960px;
+  table-layout: fixed;
+}
+.branch-group th:nth-child(2) {
+  width: 21%;
+}
+.branch-group th:nth-child(3) {
+  width: 190px;
+}
+.branch-group th:nth-child(4) {
+  width: 150px;
+}
+.branch-group th:nth-child(n+5) {
+  width: 104px;
+}
+.branch-group td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.branch-group td:nth-child(-n+2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.branch-group .neutral {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.branch-group .pill {
+  margin-left: 6px;
+}
 footer {
   display: flex;
   align-items: center;
@@ -887,7 +1022,9 @@ dialog::backdrop {
     padding-inline: 16px;
   }
   .topwrap {
-    gap: 16px;
+    gap: 0 16px;
+    flex-wrap: wrap;
+    padding-top: 10px;
     min-height: 56px;
   }
   .brand {
@@ -898,7 +1035,10 @@ dialog::backdrop {
     width: 24px;
   }
   .topwrap nav {
-    gap: 12px;
+    order: 1;
+    width: 100%;
+    gap: 20px;
+    min-height: 40px;
   }
   .topwrap nav a {
     font-size: 12px;
@@ -952,8 +1092,28 @@ dialog::backdrop {
     flex-direction: column;
     padding: 16px;
   }
+  #branch-filters {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 16px 16px;
+    gap: 12px;
+  }
+  .branch-options {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .branch-options button,
+  #branch-expand {
+    margin-left: 0;
+  }
+  .branch-group summary {
+    padding: 12px 16px;
+  }
+  .branch-group summary .count {
+    display: block;
+    float: none;
+  }
   .search-control, .suggestions { width: 100%; }
-  .search {
+  .search:not(.search-control) {
     flex: 1;
   }
   .search input {
