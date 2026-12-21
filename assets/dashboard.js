@@ -1083,7 +1083,11 @@ function branchDeleteCommand(repo, branch) {
   // Keep ref separators and encode single quotes inside the shell argument.
   const path = `/repos/${repo}/git/refs/heads/${branch}`.split("/")
     .map((part) => encodeURIComponent(part).replaceAll("'", "%27")).join("/");
-  return `gh api --hostname github.com --method DELETE '${path}'`;
+  // Quote the original name separately so the terminal shows it without URL encoding.
+  const target = `${repo}:${branch}`.replaceAll("'", "'\\''");
+  return `if gh api --silent --hostname github.com --method DELETE '${path}'; ` +
+    `then printf 'Deleted %s\\n' '${target}'; ` +
+    `else printf 'Failed %s\\n' '${target}' >&2; false; fi`;
 }
 
 function branchDeleteButton({ group, branch, command }) {

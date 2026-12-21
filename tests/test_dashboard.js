@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
 const { test, before, after } = require("node:test");
 const path = require("node:path");
 const { chromium } = require("playwright");
@@ -254,6 +254,20 @@ test("ungrouped branches sort across repositories and preserve the grouped view"
   assert.equal(await rows.first().locator(".table-name").textContent(), "topic");
 });
 
+function simulateDeletion(command, missing = "") {
+  // Only run the shell builtins and this local gh stub.
+  const stub = `gh() {
+    [ "$*" = "api --silent --hostname github.com --method DELETE $7" ] || return 2
+    if [ "$7" = "$MISSING" ]; then
+      echo 'gh: Reference does not exist' >&2
+      return 1
+    fi
+  }`;
+  return spawnSync("/bin/sh", ["-c", stub + "\n" + command], {
+    env: { PATH: "/nonexistent", MISSING: missing }, encoding: "utf8",
+  });
+}
+
 test("branch actions copy the delete command or offer manual copy when access fails", async (t) => {
   const { page, snapshot, rows } = await dashboard(t);
   snapshot.repos[1].branchScan.branches.push(branch("fix/it's-ready"), branch("main", { ahead: 0 }));
@@ -263,8 +277,12 @@ test("branch actions copy the delete command or offer manual copy when access fa
   });
   const copy = (name) => rows.filter({ hasText: name }).getByRole("button", { name: /^Copy delete command/ });
   await copy("feature/a#b").click();
-  const prefix = "gh api --hostname github.com --method DELETE '/repos/org/";
-  assert.equal(await page.evaluate(() => window.copied), prefix + "widgets/git/refs/heads/feature/a%23b'");
+  const copied = await page.evaluate(() => window.copied);
+  assert.ok(copied.includes("'/repos/org/widgets/git/refs/heads/feature/a%23b'"));
+  const success = simulateDeletion(copied);
+  assert.equal(success.status, 0);
+  assert.equal(success.stdout, "Deleted org/widgets:feature/a#b\n");
+  assert.equal(success.stderr, "");
   assert.match(await page.innerText("#branch-copy-status"), /Delete command copied/);
   await page.uncheck("#branch-grouped");
   await applyBranchFilter(page, "ahead", (form) => form.locator("#branch-zero").check());
@@ -275,7 +293,13 @@ test("branch actions copy the delete command or offer manual copy when access fa
     window.prompt = (_, text) => { window.manualCopy = text; };
   });
   await copy("fix/it's-ready").click();
-  assert.equal(await page.evaluate(() => window.manualCopy), prefix + "tools/git/refs/heads/fix/it%27s-ready'");
+  const manual = await page.evaluate(() => window.manualCopy);
+  const ref = "/repos/org/tools/git/refs/heads/fix/it%27s-ready";
+  assert.ok(manual.includes(`'${ref}'`));
+  const failure = simulateDeletion(manual, ref);
+  assert.equal(failure.status, 1);
+  assert.equal(failure.stdout, "");
+  assert.equal(failure.stderr, "gh: Reference does not exist\nFailed org/tools:fix/it's-ready\n");
 });
 
 test("partial and pre-integration snapshots have distinct coverage messages", async (t) => {
@@ -314,18 +338,14 @@ test("bulk copy keeps same-named branches distinct across sorting and grouping",
   await page.check("#branch-grouped");
   assert.equal(await allTools.isChecked(), true);
   await page.click("#branch-bulk-copy");
-  const prefix = "gh api --hostname github.com --method DELETE";
   const copied = await page.evaluate(() => window.copied);
   const first = "/repos/org/widgets/git/refs/heads/feature/a%23b";
   const second = "/repos/org/tools/git/refs/heads/feature/a%23b";
-  assert.equal(copied, `${prefix} '${first}'; ${prefix} '${second}'`);
-
-  // Simulate a missing branch on the first call.
-  const stub = `gh() { echo "$6"; [ "$6" != "${first}" ]; }`;
-  const calls = execFileSync("/bin/sh", ["-c", stub + "\n" + copied], {
-    env: { PATH: "/nonexistent" }, encoding: "utf8",
-  });
-  assert.equal(calls, `${first}\n${second}\n`);
+  assert.ok(copied.includes(`'${second}'`));
+  const result = simulateDeletion(copied, first);
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, "gh: Reference does not exist\nFailed org/widgets:feature/a#b\n");
+  assert.equal(result.stdout, "Deleted org/tools:feature/a#b\n");
 });
 
 test("table selection preserves other groups and drops branches whose tip changed", async (t) => {
@@ -365,9 +385,12 @@ test("combined selection drops filtered rows and offers manual bulk copy", async
     window.prompt = (_, text) => { window.manualCopy = text; };
   });
   await page.click("#branch-bulk-copy");
-  const commands = (await page.evaluate(() => window.manualCopy)).split("; ");
-  assert.equal(commands.length, 3);
-  for (const command of commands) assert.match(command, /\/repos\/org\/widgets\/git\/refs\/heads\//);
+  const result = simulateDeletion(await page.evaluate(() => window.manualCopy));
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(result.stdout.trim().split("\n"), [
+    "Deleted org/widgets:feature/a#b", "Deleted org/widgets:compare-failed", "Deleted org/widgets:topic",
+  ]);
   await searchBranches(page, "missing");
   assert.equal(await page.isVisible("#branch-bulk-copy"), false);
   await searchBranches(page, "");
